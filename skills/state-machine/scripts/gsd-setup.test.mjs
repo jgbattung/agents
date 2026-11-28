@@ -1,0 +1,143 @@
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'gsd-setup.mjs');
+
+// An empty file, not os.devNull: Git for Windows cannot read `\\.\nul` as a config file.
+// HOME and XDG_CONFIG_HOME point at an empty folder so the user's global
+// excludes file cannot decide whether .gsd is ignored.
+const ISOLATED_HOME = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'gsd-setup-home-')));
+const EMPTY_CONFIG = path.join(ISOLATED_HOME, 'empty');
+fs.writeFileSync(EMPTY_CONFIG, '');
+
+const GIT_ENV = {
+  ...process.env,
+  HOME: ISOLATED_HOME,
+  USERPROFILE: ISOLATED_HOME,
+  XDG_CONFIG_HOME: ISOLATED_HOME,
+  GIT_AUTHOR_NAME: 'Test',
+  GIT_AUTHOR_EMAIL: 'test@example.com',
+  GIT_COMMITTER_NAME: 'Test',
+  GIT_COMMITTER_EMAIL: 'test@example.com',
+  GIT_CONFIG_GLOBAL: EMPTY_CONFIG,
+  GIT_CONFIG_SYSTEM: EMPTY_CONFIG,
+};
+
+const EXPECTED_ORCA_YAML = 'worktree:\n  sharedDirectories:\n    - .gsd\n';
+
+function git(cwd, ...args) {
+  return execFileSync('git', args, { cwd, env: GIT_ENV, encoding: 'utf8' });
+}
+
+// A repository with one commit on `main`, as the primary checkout.
+function repo(baseFiles = { 'README.md': '# app\n' }) {
+  const cwd = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'gsd-setup-test-')));
+  git(cwd, 'init', '-q', '-b', 'main');
+  for (const [file, content] of Object.entries(baseFiles)) fs.writeFileSync(path.join(cwd, file), content);
+  git(cwd, 'add', '-A');
+  git(cwd, 'commit', '-q', '-m', 'chore: base');
+  return cwd;
+}
+
+// A linked worktree of `primary`, on a new branch, outside the primary checkout.
+function worktree(primary, branch = 'feature') {
+  const wt = path.join(fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'gsd-setup-wt-'))), 'wt');
+  git(primary, 'worktree', 'add', '-q', '-b', branch, wt);
+  return wt;
+}
+
+function setup(cwd) {
+  const result = spawnSync(process.execPath, [SCRIPT], { cwd, env: GIT_ENV, encoding: 'utf8' });
+  return { status: result.status, stdout: result.stdout, stderr: result.stderr };
+}
+
+function excludeLines(primary) {
+  return fs.readFileSync(path.join(primary, '.git', 'info', 'exclude'), 'utf8').split(/\r?\n/);
+}
+
+test('from the primary checkout, creates .gsd/ and an orca.yaml listing .gsd, both hidden from git status', () => {
+  const primary = repo();
+
+  const result = setup(primary);
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(fs.statSync(path.join(primary, '.gsd')).isDirectory());
+  assert.equal(fs.readFileSync(path.join(primary, 'orca.yaml'), 'utf8'), EXPECTED_ORCA_YAML);
+  assert.equal(git(primary, 'status', '--porcelain', '--untracked-files=all'), '');
+});
+
+test('from a linked worktree, sets up the primary checkout and links the worktree .gsd to it', () => {
+  const primary = repo();
+  const wt = worktree(primary);
+
+  const result = setup(wt);
+
+  assert.equal(result.status, 0, result.stderr);
+  const primaryGsd = path.join(primary, '.gsd');
+  assert.ok(fs.statSync(primaryGsd).isDirectory());
+  assert.equal(fs.readFileSync(path.join(primary, 'orca.yaml'), 'utf8'), EXPECTED_ORCA_YAML);
+  assert.equal(fs.existsSync(path.join(wt, 'orca.yaml')), false);
+  assert.ok(fs.lstatSync(path.join(wt, '.gsd')).isSymbolicLink());
+  assert.equal(fs.realpathSync(path.join(wt, '.gsd')), fs.realpathSync(primaryGsd));
+  fs.writeFileSync(path.join(wt, '.gsd', 'status.md'), 'stage: qa\n');
+  assert.equal(fs.readFileSync(path.join(primaryGsd, 'status.md'), 'utf8'), 'stage: qa\n');
+  // The exclusions live in the shared git dir, so both checkouts are clean.
+  assert.equal(git(primary, 'status', '--porcelain', '--untracked-files=all'), '');
+  assert.equal(git(wt, 'status', '--porcelain', '--untracked-files=all'), '');
+});
+
+test('leaves an existing orca.yaml that does not list .gsd byte-for-byte unchanged, warns with the lines to add, and exits 0', () => {
+  const existing = 'scripts:\r\n  setup: npm install\r\nworktree:\r\n  sharedDirectories:\r\n    - node_modules\r\n';
+  const primary = repo({ 'orca.yaml': existing });
+
+  const result = setup(primary);
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(fs.readFileSync(path.join(primary, 'orca.yaml'), 'utf8'), existing);
+  assert.match(result.stderr, /does not list \.gsd/);
+  assert.match(result.stderr, /worktree:\n\s+sharedDirectories:\n\s+- \.gsd/);
+  // A tracked orca.yaml gets no exclude line.
+  assert.equal(excludeLines(primary).includes('orca.yaml'), false);
+});
+
+test('refuses to replace a worktree .gsd that is a real directory with content, and exits non-zero', () => {
+  const primary = repo();
+  const wt = worktree(primary);
+  const ownGsd = path.join(wt, '.gsd');
+  fs.mkdirSync(ownGsd);
+  fs.writeFileSync(path.join(ownGsd, 'notes.md'), '# my notes\n');
+
+  const result = setup(wt);
+
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /has its own \.gsd/);
+  assert.equal(fs.lstatSync(ownGsd).isSymbolicLink(), false);
+  assert.ok(fs.lstatSync(ownGsd).isDirectory());
+  assert.equal(fs.readFileSync(path.join(ownGsd, 'notes.md'), 'utf8'), '# my notes\n');
+});
+
+test('a second run in the primary and in a worktree changes nothing', () => {
+  const primary = repo();
+  const wt = worktree(primary);
+  assert.equal(setup(primary).status, 0);
+  assert.equal(setup(wt).status, 0);
+  const orcaBefore = fs.readFileSync(path.join(primary, 'orca.yaml'), 'utf8');
+
+  const again = [setup(primary), setup(wt)];
+
+  for (const result of again) {
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout.trim(), 'gsd-setup: already set up');
+  }
+  const lines = excludeLines(primary);
+  assert.equal(lines.filter((l) => l === '.gsd/').length, 1);
+  assert.equal(lines.filter((l) => l === 'orca.yaml').length, 1);
+  assert.equal(fs.readFileSync(path.join(primary, 'orca.yaml'), 'utf8'), orcaBefore);
+  assert.ok(fs.lstatSync(path.join(wt, '.gsd')).isSymbolicLink());
+  assert.equal(fs.realpathSync(path.join(wt, '.gsd')), fs.realpathSync(path.join(primary, '.gsd')));
+});
