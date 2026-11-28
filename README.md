@@ -219,16 +219,21 @@ The roles, the state files, and the scripts are the same in both. Only the coord
 
 ### Orca
 
-**Share `.gsd/` between workspaces.** Every workspace of a repository must see the same `.gsd/`, so that `project-context.md` is shared and each feature folder survives its workspace. In the repository's primary checkout:
+**Share `.gsd/` between workspaces.** Every workspace of a repository must see the same `.gsd/`, so that `project-context.md` is shared and each feature folder survives its workspace. This is set up automatically: the first time a role (Architect, PM, or Reviewer in peer mode) runs in a repository, it runs `skills/state-machine/scripts/gsd-setup.mjs`. The script creates and git-excludes `.gsd/` in the primary checkout, creates an untracked `orca.yaml` there when none exists, and, inside a linked workspace, links the workspace's `.gsd` to the primary one. To set it up by hand, `orca.yaml` at the root of the primary checkout is:
 
-1. Keep `.gsd/` excluded through `.git/info/exclude` (the Architect does this on first use).
-2. Create `orca.yaml` at the root of the primary checkout:
-   ```yaml
-   worktree:
-     sharedDirectories:
-       - .gsd
-   ```
-   Orca reads it from the primary checkout, so it can stay untracked. To keep the primary checkout's tree clean, add `orca.yaml` to `.git/info/exclude` too.
+```yaml
+worktree:
+  sharedDirectories:
+    - .gsd
+```
+
+An existing `orca.yaml` is never edited: if it does not list `.gsd`, the script warns and prints the lines to add.
+
+Known limits:
+
+- If a team later commits its own `orca.yaml`, `git pull` silently replaces the ignored local copy. The next script run warns if `.gsd` is no longer listed.
+- `git clean -x` in the primary checkout deletes `.gsd/`.
+- Workspaces created before `.gsd/` existed in the primary are fixed by the script's link step the first time a role runs in them.
 
 Each new workspace then gets `.gsd` as a link to the primary checkout's folder (a junction on Windows). Removing a workspace leaves the primary folder intact.
 
@@ -243,8 +248,8 @@ Each new workspace then gets `.gsd` as a link to the primary checkout's folder (
 
 ## Tests
 
-The two scripts have tests. The role and skill files are verified by running a ticket through the pipeline.
+The scripts have tests. The role and skill files are verified by running a ticket through the pipeline.
 
 ```bash
-node --test scripts/install.test.mjs skills/gates/scripts/gates.test.mjs
+node --test scripts/install.test.mjs skills/gates/scripts/gates.test.mjs skills/state-machine/scripts/gsd-setup.test.mjs
 ```
