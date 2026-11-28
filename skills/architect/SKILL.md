@@ -49,7 +49,7 @@ In Investigation & Recovery and in Remediation:
 ## Phase 1: Context and Workspace
 
 1. **Determine the mode** by the rules above.
-2. **`.gsd/`:** if it does not exist, create it and apply the Git Exclusion Rule.
+2. **`.gsd/`:** run the Setup Rule from the `state-machine` skill, every time.
 3. **Project context:** if `.gsd/project-context.md` exists, read it. If not, analyze the repository (package manager files, source folder, test framework) and create it.
 4. **Project setup (HARD STOP, once per repository).** Run this whenever `project-context.md` lacks `## Conventions`, `## Commands`, or `## Workflow options`. Every role reads these sections instead of assuming.
    1. **Detect what the repository shows:** default branch (`git symbolic-ref --short refs/remotes/origin/HEAD`), branch naming (`git branch -r`), commit style (`git log --format=%s -30`, plus any commitlint or husky config), a PR template (`.github/pull_request_template.md`, `.github/PULL_REQUEST_TEMPLATE/`, `docs/`), the test and lint commands (package scripts, Makefile, CI config), and anything stated in `CONTRIBUTING.md` or the README.
