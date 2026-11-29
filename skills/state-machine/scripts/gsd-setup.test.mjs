@@ -159,3 +159,21 @@ test('from a linked worktree whose .gsd is a directory symlink, hides the link f
   assert.equal(second.stdout.trim(), 'gsd-setup: already set up');
   assert.equal(excludeLines(primary).filter((l) => l === '.gsd').length, 1);
 });
+
+// Regression F5: the orca.yaml exclusion ran only when the script created the file,
+// so one made by hand (as the old README described) stayed untracked and unignored.
+test('from the primary checkout, hides an existing untracked orca.yaml from git status without modifying it', () => {
+  const primary = repo();
+  const handMade = 'worktree:\n  sharedDirectories:\n    - .gsd\n    - node_modules\n';
+  fs.writeFileSync(path.join(primary, 'orca.yaml'), handMade);
+
+  const first = setup(primary);
+
+  assert.equal(first.status, 0, first.stderr);
+  assert.equal(git(primary, 'status', '--porcelain', '--untracked-files=all'), '');
+  assert.equal(fs.readFileSync(path.join(primary, 'orca.yaml'), 'utf8'), handMade);
+  const second = setup(primary);
+  assert.equal(second.status, 0, second.stderr);
+  assert.equal(second.stdout.trim(), 'gsd-setup: already set up');
+  assert.equal(excludeLines(primary).filter((l) => l === 'orca.yaml').length, 1);
+});
