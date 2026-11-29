@@ -145,6 +145,8 @@ export function runGates({ cwd = process.cwd(), base, test, lint, protectedPaths
         severity: 'important',
         route: 'qa',
         where: `${file}:${line}`,
+        file,
+        text: text.trim(),
         detail: `This branch added a skipped, focused, or pending test: \`${text.trim()}\``,
       });
     }
@@ -157,6 +159,8 @@ export function runGates({ cwd = process.cwd(), base, test, lint, protectedPaths
             severity: 'blocker',
             route: 'direct',
             where: `${file}:${line}`,
+            file,
+            text: text.trim(),
             detail: `This branch added: \`${text.trim()}\``,
           });
         }
@@ -230,9 +234,16 @@ function formatFinding(number, failure) {
 }
 
 /**
- * Appends each failure to the `## Findings` section of the notes file.
- * A failure that is already recorded as an open finding is not added again.
- * Returns the finding numbers written.
+ * Appends failures to the `## Findings` section of the notes file, after
+ * classifying each against the findings already there. Location-keyed checks
+ * (skip-marker, debug-leftover: file + added-line text; ai-attribution: commit)
+ * are matched whatever the finding's status:
+ *   accepted by user             -> honored: nothing is written
+ *   open or planned              -> already recorded: nothing is written
+ *   resolved (fixed or answered) -> escalated: written once with route user
+ * test and lint failures only match open or planned findings.
+ * Returns { written, honored }: the finding numbers written, and the honored
+ * failures as { failure, number, title }.
  */
 export function appendFindings(notesPath, failures) {
   let text = fs.existsSync(notesPath) ? fs.readFileSync(notesPath, 'utf8') : '';
@@ -245,24 +256,57 @@ export function appendFindings(notesPath, failures) {
   let end = lines.findIndex((l, i) => i > start && /^## /.test(l));
   if (end === -1) end = lines.length;
 
-  const openEntries = text
+  const entries = lines
+    .slice(start, end)
+    .join('\n')
     .split(/^(?=### F\d+ - )/m)
-    .filter((block) => /^### F\d+ - /.test(block) && /^- status: open\s*$/m.test(block));
-  const isRecorded = (failure) =>
-    openEntries.some(
-      (block) => block.includes(`- where: ${failure.where}\n`) && block.includes(`- proof: gate check ${failure.check}\n`),
-    );
+    .map((block) => {
+      const head = /^### F(\d+) - (.*)$/m.exec(block);
+      if (!head) return null;
+      return {
+        number: Number(head[1]),
+        title: head[2].trim(),
+        status: (/^- status: (.*)$/m.exec(block) || [])[1]?.trim() ?? '',
+        where: (/^- where: (.*)$/m.exec(block) || [])[1]?.trim() ?? '',
+        block,
+      };
+    })
+    .filter(Boolean);
+
+  const locationKeyed = new Set(['skip-marker', 'debug-leftover', 'ai-attribution']);
+  const matches = (entry, failure) => {
+    if (!entry.block.includes(`- proof: gate check ${failure.check}\n`)) return false;
+    if (failure.check === 'skip-marker' || failure.check === 'debug-leftover') {
+      return entry.where.replace(/:\d+$/, '') === failure.file && entry.block.includes('`' + failure.text + '`');
+    }
+    return entry.where === failure.where;
+  };
+  const isLive = (entry) => entry.status === 'open' || /^planned\b/.test(entry.status);
 
   let next = Math.max(0, ...[...text.matchAll(/^### F(\d+) - /gm)].map((m) => Number(m[1]))) + 1;
   const written = [];
+  const honored = [];
   const blocks = [];
   for (const failure of failures) {
-    if (isRecorded(failure)) continue;
+    const found = entries.filter((entry) => matches(entry, failure));
+    if (found.some(isLive)) continue;
+    if (locationKeyed.has(failure.check)) {
+      const accepted = found.find((entry) => entry.status === 'accepted by user');
+      if (accepted) {
+        honored.push({ failure, number: accepted.number, title: accepted.title });
+        continue;
+      }
+      const resolved = found.filter((entry) => /^resolved\b/.test(entry.status)).pop();
+      if (resolved) {
+        failure.route = 'user';
+        failure.detail = `Repeats F${resolved.number} (${resolved.status}). ${failure.detail}`;
+      }
+    }
     blocks.push(formatFinding(next, failure));
     written.push(next);
     next += 1;
   }
-  if (blocks.length === 0) return written;
+  if (blocks.length === 0) return { written, honored };
 
   const section = lines.slice(start, end).join('\n').trimEnd();
   const rest = lines.slice(end).join('\n');
@@ -272,7 +316,7 @@ export function appendFindings(notesPath, failures) {
     rest ? `\n${rest}` : '',
   ].join(start > 0 ? '\n' : '');
   fs.writeFileSync(notesPath, updated.endsWith('\n') ? updated : `${updated}\n`);
-  return written;
+  return { written, honored };
 }
 
 function main() {
@@ -302,14 +346,27 @@ function main() {
     return 2;
   }
 
-  const result = runGates({
+  const gateResult = runGates({
     cwd,
     base: values.base,
     test: values.test,
     lint: values.lint,
     protectedPaths: values.protected ? values.protected.split(',').map((p) => p.trim()).filter(Boolean) : [],
   });
-  const findings = values.notes ? appendFindings(path.resolve(values.notes), result.failures) : [];
+  const { written: findings, honored } = values.notes
+    ? appendFindings(path.resolve(values.notes), gateResult.failures)
+    : { written: [], honored: [] };
+  const honoredFailures = new Set(honored.map((h) => h.failure));
+  const failures = gateResult.failures.filter((f) => !honoredFailures.has(f));
+  const warnings = [
+    ...gateResult.warnings,
+    ...honored.map(({ failure, number, title }) => ({
+      check: failure.check,
+      where: failure.where,
+      detail: `Accepted by user (F${number}): ${title}`,
+    })),
+  ];
+  const result = { passed: failures.length === 0, failures, warnings };
 
   if (values.json) {
     process.stdout.write(`${JSON.stringify({ ...result, findings }, null, 2)}\n`);
