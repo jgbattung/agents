@@ -121,8 +121,7 @@ Once approved:
    - Set status to `ready` for fully specified items, `draft` for items needing more detail
 
 4. **Bootstrap `.gsd/` project context** so downstream agents (Architect, Builder, etc.) have context from the start:
-   - Create the `.gsd/` folder if it doesn't exist.
-   - Run `echo ".gsd/" >> .git/info/exclude` to git-exclude it (if not already excluded).
+   - Run the Setup Rule from the `state-machine` skill.
    - Create `.gsd/project-context.md` with the project name, a brief description, and the tech stack (derived from package manager files, repo structure, etc.), and a `## Workflow options` section with the Backlog option `on` (see the `state-machine` skill). This file will be extended by the Architect later.
 
 5. **Generate the roadmap** following the roadmap-generator skill:

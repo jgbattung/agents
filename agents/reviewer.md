@@ -106,7 +106,7 @@ If the PR description has a "How to test", "How to verify", or equivalent sectio
 **Clean PR:** write no file. Output this exact message, followed by any Manual steps, and stop:
 *"Review complete. The code satisfies the Acceptance Criteria and introduces no new issues. Proceed with approval."*
 
-**Issues found:** write `.gsd/peer-reviews/<ticket-or-branch-slug>.md`. If you create the `.gsd/` directory, follow the Git Exclusion Rule in the `state-machine` skill. Do not use emojis. Do not include a "Praise" section. Keep it brief and actionable. Use this template, then summarize the verdict and the file path:
+**Issues found:** write `.gsd/peer-reviews/<ticket-or-branch-slug>.md`. Before writing, run the Setup Rule from the `state-machine` skill. Do not use emojis. Do not include a "Praise" section. Keep it brief and actionable. Use this template, then summarize the verdict and the file path:
 
 ```markdown
 # Peer Review: [Ticket Number or PR Title]

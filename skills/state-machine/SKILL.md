@@ -27,15 +27,19 @@ Git already records what changed. These files record only what git cannot: what 
 
 Each feature has its own folder. Folders coexist, so several features can be in progress at once. Finished features stay where they are.
 
-## 2. Git Exclusion Rule
+## 2. Setup Rule
 
-Every time you create the `.gsd/` directory, immediately exclude it from git without touching `.gitignore`:
+Before reading or writing `.gsd/` for the first time in a run, run this from the repository:
 
 ```bash
-grep -qxF '.gsd/' .git/info/exclude 2>/dev/null || echo '.gsd/' >> .git/info/exclude
+node "${CLAUDE_SKILL_DIR}/scripts/gsd-setup.mjs"
 ```
 
-The command is idempotent. Never stage or commit anything under `.gsd/`.
+It creates `.gsd/`, git-excludes it, sets up Orca's shared `.gsd` (`orca.yaml`, and the link from a linked worktree), and is safe to run every time. If it exits non-zero, stop and show the user its message. If it warns about `orca.yaml`, pass the warning on to the user.
+
+If `${CLAUDE_SKILL_DIR}` is not substituted in your environment, the script is at `scripts/gsd-setup.mjs` inside this skill's folder.
+
+Never stage or commit anything under `.gsd/`.
 
 ## 3. Slug and Active Feature
 
