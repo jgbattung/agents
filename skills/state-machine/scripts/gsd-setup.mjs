@@ -148,6 +148,8 @@ if (!isPrimary) {
       `this worktree has its own .gsd at ${link} that is not shared. Move its contents into ${primaryGsd} by hand, delete it, then re-run this script.`,
     );
   }
+  // A trailing-slash pattern skips a symlink on macOS and Linux, so exclude the link itself.
+  if (!isIgnored(toplevel, '.gsd')) appendExclude(excludeFile, '.gsd');
 }
 
 // 7. Output.
