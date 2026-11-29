@@ -313,6 +313,69 @@ test('--notes honors failures accepted by the user, even after their lines moved
   assert.equal(fs.readFileSync(notes, 'utf8'), before);
 });
 
+test('--notes honors an accepted finding even when an open or planned duplicate exists', () => {
+  const cwd = repo();
+  write(cwd, 'src/app.test.js', `${SKIPPED_TEST}\n`);
+  write(cwd, 'src/app.js', `export const one = 1;\n${CONSOLE_CALL}\n`);
+  commit(cwd, 'feat: add tests');
+  // Notes written by older gates: each accepted finding was later duplicated as open or planned.
+  const notes = notesWith(
+    cwd,
+    [
+      '### F1 - Skip marker in src/app.test.js',
+      '- source: gates',
+      '- route: qa',
+      '- where: src/app.test.js:1',
+      '- proof: gate check skip-marker',
+      '- status: accepted by user',
+      `- detail: This branch added a skipped, focused, or pending test: \`${SKIPPED_TEST}\``,
+    ],
+    [
+      '### F2 - Skip marker in src/app.test.js',
+      '- source: gates',
+      '- route: qa',
+      '- where: src/app.test.js:1',
+      '- proof: gate check skip-marker',
+      '- status: open',
+      `- detail: This branch added a skipped, focused, or pending test: \`${SKIPPED_TEST}\``,
+    ],
+    [
+      '### F3 - Debug leftover in src/app.js',
+      '- source: gates',
+      '- route: direct',
+      '- where: src/app.js:2',
+      '- proof: gate check debug-leftover',
+      '- status: planned (3.1)',
+      `- detail: This branch added: \`${CONSOLE_CALL}\``,
+    ],
+    [
+      '### F4 - Debug leftover in src/app.js',
+      '- source: gates',
+      '- route: direct',
+      '- where: src/app.js:2',
+      '- proof: gate check debug-leftover',
+      '- status: accepted by user',
+      `- detail: This branch added: \`${CONSOLE_CALL}\``,
+    ],
+  );
+  const before = fs.readFileSync(notes, 'utf8');
+
+  const result = gates(cwd, '--notes', notes);
+
+  assert.equal(result.status, 0);
+  assert.equal(result.passed, true);
+  assert.deepEqual(result.failures, []);
+  assert.deepEqual(result.findings, []);
+  assert.deepEqual(
+    result.warnings.map((w) => `${w.check} ${w.detail}`).sort(),
+    [
+      'debug-leftover Accepted by user (F4): Debug leftover in src/app.js',
+      'skip-marker Accepted by user (F1): Skip marker in src/app.test.js',
+    ],
+  );
+  assert.equal(fs.readFileSync(notes, 'utf8'), before);
+});
+
 test('--notes escalates a repeat of an answered finding to the user once', () => {
   const cwd = repo();
   write(cwd, 'src/app.test.js', `${SKIPPED_TEST}\n`);
