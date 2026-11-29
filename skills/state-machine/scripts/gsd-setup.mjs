@@ -153,5 +153,5 @@ if (!isPrimary) {
 }
 
 // 7. Output.
-if (actions.length === 0) console.log('gsd-setup: already set up');
-else for (const a of actions) console.log(`gsd-setup: ${a}`);
+if (actions.length === 0) process.stdout.write('gsd-setup: already set up\n');
+else for (const a of actions) process.stdout.write(`gsd-setup: ${a}\n`);
