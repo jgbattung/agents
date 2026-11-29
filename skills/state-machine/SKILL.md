@@ -128,7 +128,7 @@ Every problem one role raises for another is a finding in `notes.md`:
 - route: direct | architect | qa | user | none
 - where: <file>:<line>
 - proof: <failing test name, gate check name, or none>
-- status: open | planned (<task id>) | resolved (<commit hash>) | accepted by user
+- status: open | planned (<task id>) | resolved (<commit hash>) | resolved (answered, no change) | accepted by user
 - detail: <what is wrong, expected versus actual>
 ```
 

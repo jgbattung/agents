@@ -58,7 +58,13 @@ Add `--json` for a machine-readable result.
 
 - The first line of output is always `Gates: PASSED` or `Gates: FAILED` (or a JSON object with `--json`). **No output means the script did not run.** Never record a pass you did not see printed.
 - **Exit 0:** nothing failed. Warnings may still be listed.
-- **Exit 1:** at least one check failed. Each failure is already written to `## Findings` in `notes.md` with its route. Re-running does not record the same open finding twice.
+- **Exit 1:** at least one check failed. Each failure is already written to `## Findings` in `notes.md` with its route. A failure that matches an earlier finding (same check and file and added line, or the same commit for `ai-attribution`; line numbers are ignored) is handled by that finding's status:
+  - `accepted by user`: the failure is honored. It does not fail the gates, nothing is written, and it is listed as a warning naming the accepted finding.
+  - `open` or `planned`: already recorded. Nothing new is written, and the failure still fails the gates.
+  - only `resolved (...)`, fixed or answered: the failure still fails and is written once with `route: user`, naming the earlier finding. A re-run does not write it again.
+  - no match: written as a new finding with its normal route.
+
+  `test` and `lint` failures have no location, so they are never honored or escalated: each failing run without an open finding for that check writes a new one.
 - **Exit 2:** the script was called wrongly (missing `--base`, or a base branch that does not exist). Fix the call.
 
 Warnings never block. A protected-file warning for a file the plan explicitly called for needs no action. Every other warning is listed in the PR description under "Sensitive Files Changed" or mentioned to the user.

@@ -143,6 +143,31 @@ test('does not treat a skip method in source code or debug words in prose as hit
   assert.deepEqual(result.failures, []);
 });
 
+test('in a test file, flags framework skip markers but not a skip call on another object', () => {
+  const cwd = repo();
+  write(
+    cwd,
+    'src/timer.test.js',
+    [
+      'timer().sk' + 'ip();',
+      'player.on' + 'ly = true;',
+      'describe.on' + "ly('timer', () => {});",
+      'test.describe.on' + "ly('chain', () => {});",
+      'it.sk' + "ip('pauses', () => {});",
+      '',
+    ].join('\n'),
+  );
+  commit(cwd, 'test: add timer tests');
+
+  const result = gates(cwd);
+
+  assert.equal(result.status, 1);
+  assert.deepEqual(
+    result.failures.map((f) => `${f.check} ${f.where}`),
+    ['skip-marker src/timer.test.js:3', 'skip-marker src/timer.test.js:4', 'skip-marker src/timer.test.js:5'],
+  );
+});
+
 test('flags AI attribution in a branch commit message and routes it to the user', () => {
   const cwd = repo();
   write(cwd, 'src/app.js', 'export const one = 3;\n');
@@ -233,4 +258,176 @@ test('--notes creates the file and the Findings section when they are missing', 
   gates(cwd, '--notes', notes);
 
   assert.match(fs.readFileSync(notes, 'utf8'), /^## Findings\n\n### F1 - Debug leftover/);
+});
+
+// A notes file whose Findings section holds the given finding blocks.
+function notesWith(cwd, ...findings) {
+  const notes = path.join(cwd, 'notes.md');
+  fs.writeFileSync(notes, ['## Findings', '', ...findings.map((f) => `${f.join('\n')}\n`), '## Test Ledger', ''].join('\n'));
+  return notes;
+}
+
+test('--notes honors failures accepted by the user, even after their lines moved', () => {
+  const cwd = repo();
+  write(cwd, 'src/app.test.js', `it('works', () => {});\nit('still works', () => {});\n${SKIPPED_TEST}\n`);
+  write(cwd, 'src/app.js', `export const one = 1;\n${CONSOLE_CALL}\n`);
+  commit(cwd, 'feat: add tests');
+  // Recorded when the added lines sat at line 1; the branch has since moved them.
+  const notes = notesWith(
+    cwd,
+    [
+      '### F1 - Skip marker in src/app.test.js',
+      '- source: gates',
+      '- route: qa',
+      '- where: src/app.test.js:1',
+      '- proof: gate check skip-marker',
+      '- status: accepted by user',
+      `- detail: This branch added a skipped, focused, or pending test: \`${SKIPPED_TEST}\``,
+      '  QA: kept on purpose.',
+    ],
+    [
+      '### F2 - Debug leftover in src/app.js',
+      '- source: gates',
+      '- route: direct',
+      '- where: src/app.js:1',
+      '- proof: gate check debug-leftover',
+      '- status: accepted by user',
+      `- detail: This branch added: \`${CONSOLE_CALL}\``,
+    ],
+  );
+  const before = fs.readFileSync(notes, 'utf8');
+
+  const result = gates(cwd, '--notes', notes);
+
+  assert.equal(result.status, 0);
+  assert.equal(result.passed, true);
+  assert.deepEqual(result.failures, []);
+  assert.deepEqual(result.findings, []);
+  assert.deepEqual(
+    result.warnings.map((w) => `${w.check} ${w.where} ${w.detail}`).sort(),
+    [
+      'debug-leftover src/app.js:2 Accepted by user (F2): Debug leftover in src/app.js',
+      'skip-marker src/app.test.js:3 Accepted by user (F1): Skip marker in src/app.test.js',
+    ],
+  );
+  assert.equal(fs.readFileSync(notes, 'utf8'), before);
+});
+
+test('--notes honors an accepted finding even when an open or planned duplicate exists', () => {
+  const cwd = repo();
+  write(cwd, 'src/app.test.js', `${SKIPPED_TEST}\n`);
+  write(cwd, 'src/app.js', `export const one = 1;\n${CONSOLE_CALL}\n`);
+  commit(cwd, 'feat: add tests');
+  // Notes written by older gates: each accepted finding was later duplicated as open or planned.
+  const notes = notesWith(
+    cwd,
+    [
+      '### F1 - Skip marker in src/app.test.js',
+      '- source: gates',
+      '- route: qa',
+      '- where: src/app.test.js:1',
+      '- proof: gate check skip-marker',
+      '- status: accepted by user',
+      `- detail: This branch added a skipped, focused, or pending test: \`${SKIPPED_TEST}\``,
+    ],
+    [
+      '### F2 - Skip marker in src/app.test.js',
+      '- source: gates',
+      '- route: qa',
+      '- where: src/app.test.js:1',
+      '- proof: gate check skip-marker',
+      '- status: open',
+      `- detail: This branch added a skipped, focused, or pending test: \`${SKIPPED_TEST}\``,
+    ],
+    [
+      '### F3 - Debug leftover in src/app.js',
+      '- source: gates',
+      '- route: direct',
+      '- where: src/app.js:2',
+      '- proof: gate check debug-leftover',
+      '- status: planned (3.1)',
+      `- detail: This branch added: \`${CONSOLE_CALL}\``,
+    ],
+    [
+      '### F4 - Debug leftover in src/app.js',
+      '- source: gates',
+      '- route: direct',
+      '- where: src/app.js:2',
+      '- proof: gate check debug-leftover',
+      '- status: accepted by user',
+      `- detail: This branch added: \`${CONSOLE_CALL}\``,
+    ],
+  );
+  const before = fs.readFileSync(notes, 'utf8');
+
+  const result = gates(cwd, '--notes', notes);
+
+  assert.equal(result.status, 0);
+  assert.equal(result.passed, true);
+  assert.deepEqual(result.failures, []);
+  assert.deepEqual(result.findings, []);
+  assert.deepEqual(
+    result.warnings.map((w) => `${w.check} ${w.detail}`).sort(),
+    [
+      'debug-leftover Accepted by user (F4): Debug leftover in src/app.js',
+      'skip-marker Accepted by user (F1): Skip marker in src/app.test.js',
+    ],
+  );
+  assert.equal(fs.readFileSync(notes, 'utf8'), before);
+});
+
+test('--notes escalates a repeat of an answered finding to the user once', () => {
+  const cwd = repo();
+  write(cwd, 'src/app.test.js', `${SKIPPED_TEST}\n`);
+  commit(cwd, 'test: add skipped test');
+  const notes = notesWith(cwd, [
+    '### F1 - Skip marker in src/app.test.js',
+    '- source: gates',
+    '- route: qa',
+    '- where: src/app.test.js:1',
+    '- proof: gate check skip-marker',
+    '- status: resolved (answered, no change)',
+    `- detail: This branch added a skipped, focused, or pending test: \`${SKIPPED_TEST}\``,
+    '  QA: false positive.',
+  ]);
+
+  const first = gates(cwd, '--notes', notes);
+  const second = gates(cwd, '--notes', notes);
+  const text = fs.readFileSync(notes, 'utf8');
+
+  assert.equal(first.status, 1);
+  assert.deepEqual(first.findings, [2]);
+  assert.equal(first.failures[0].route, 'user');
+  assert.ok(text.includes('### F2 - '), text);
+  const f2 = text.slice(text.indexOf('### F2 - '));
+  assert.match(f2, /^- route: user$/m);
+  assert.match(f2, /^- status: open$/m);
+  assert.match(f2, /^- detail: Repeats F1 \(resolved \(answered, no change\)\)\. /m);
+  // The re-run still fails but does not write the escalation again.
+  assert.equal(second.status, 1);
+  assert.deepEqual(second.findings, []);
+  assert.equal(text.match(/^### F\d+ - /gm).length, 2);
+});
+
+test('--notes never honors a failing test command, even with an accepted test finding', () => {
+  const cwd = repo();
+  write(cwd, 'src/app.js', 'export const one = 2;\n');
+  commit(cwd, 'feat: change one');
+  const notes = notesWith(cwd, [
+    '### F1 - Test command failed',
+    '- source: gates',
+    '- route: architect',
+    '- where: n/a',
+    '- proof: gate check test',
+    '- status: accepted by user',
+    '- detail: `exit 1` exited non-zero.',
+  ]);
+
+  const result = gates(cwd, '--test', 'exit 1', '--notes', notes);
+
+  assert.equal(result.status, 1);
+  assert.equal(result.passed, false);
+  assert.deepEqual(checks(result), ['test']);
+  assert.deepEqual(result.findings, [2]);
+  assert.equal(result.failures[0].route, 'architect');
 });
