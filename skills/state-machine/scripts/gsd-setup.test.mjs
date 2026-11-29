@@ -141,3 +141,21 @@ test('a second run in the primary and in a worktree changes nothing', () => {
   assert.ok(fs.lstatSync(path.join(wt, '.gsd')).isSymbolicLink());
   assert.equal(fs.realpathSync(path.join(wt, '.gsd')), fs.realpathSync(path.join(primary, '.gsd')));
 });
+
+// Regression F1: a `.gsd/` pattern matches only directories, and git treats a
+// directory symlink (macOS and Linux) as a file. Type 'dir' makes one on Windows too.
+test('from a linked worktree whose .gsd is a directory symlink, hides the link from git status without duplicating the exclude line', () => {
+  const primary = repo();
+  assert.equal(setup(primary).status, 0);
+  const wt = worktree(primary);
+  fs.symlinkSync(path.join(primary, '.gsd'), path.join(wt, '.gsd'), 'dir');
+
+  const first = setup(wt);
+
+  assert.equal(first.status, 0, first.stderr);
+  assert.equal(git(wt, 'status', '--porcelain', '--untracked-files=all'), '');
+  const second = setup(wt);
+  assert.equal(second.status, 0, second.stderr);
+  assert.equal(second.stdout.trim(), 'gsd-setup: already set up');
+  assert.equal(excludeLines(primary).filter((l) => l === '.gsd').length, 1);
+});
