@@ -95,12 +95,14 @@ const orcaPath = path.join(primary, 'orca.yaml');
 if (!fs.existsSync(orcaPath)) {
   fs.writeFileSync(orcaPath, ORCA_YAML);
   actions.push('created orca.yaml');
-  if (!isIgnored(primary, 'orca.yaml')) appendExclude(excludeFile, 'orca.yaml');
 } else if (!listsGsd(fs.readFileSync(orcaPath, 'utf8'))) {
   console.error(
     `gsd-setup: warning: ${orcaPath} does not list .gsd as a shared directory, so new Orca workspaces will not share it. It was not modified. Add these lines:\n` +
       '  worktree:\n    sharedDirectories:\n      - .gsd',
   );
+}
+if (git(['-C', primary, 'ls-files', '--others', '--exclude-standard', '--', 'orca.yaml'])) {
+  appendExclude(excludeFile, 'orca.yaml');
 }
 
 // Line-based check: a `worktree:` key whose `sharedDirectories:` list holds .gsd.
