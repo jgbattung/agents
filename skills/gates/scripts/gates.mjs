@@ -19,12 +19,13 @@ import { parseArgs } from 'node:util';
 
 const OUTPUT_TAIL_LINES = 40;
 
-// Skip markers only count in test files; `.skip(` is a normal method name elsewhere.
+// Skip markers only count in test files, and only on test-framework identifiers
+// (`it`, `describe`, ...); `.skip(` on any other object is a normal method call.
 const TEST_FILE = /(^|\/)(tests?|__tests__|specs?|e2e)\/|\.(test|spec)\.[^./]+$|(^|\/)test_[^/]+\.py$|_test\.(py|go)$/;
 const SKIP_MARKER = new RegExp(
   [
-    '\\.(?:sk' + 'ip|on' + 'ly)\\b',
-    '\\b(?:it|test)\\.to' + 'do\\b',
+    '(?<![\\w$.])(?:it|test|describe|context|suite|specify)(?:\\.\\w+)*\\.(?:sk' + 'ip|on' + 'ly|to' + 'do)\\b',
+    '\\bthis\\.sk' + 'ip\\s*\\(',
     '\\bx(?:it|describe|test)\\s*\\(',
     'pytest\\.sk' + 'ip',
     '@pytest\\.mark\\.sk' + 'ip',
