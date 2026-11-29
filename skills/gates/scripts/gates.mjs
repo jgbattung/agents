@@ -289,13 +289,15 @@ export function appendFindings(notesPath, failures) {
   const blocks = [];
   for (const failure of failures) {
     const found = entries.filter((entry) => matches(entry, failure));
-    if (found.some(isLive)) continue;
     if (locationKeyed.has(failure.check)) {
       const accepted = found.find((entry) => entry.status === 'accepted by user');
       if (accepted) {
         honored.push({ failure, number: accepted.number, title: accepted.title });
         continue;
       }
+    }
+    if (found.some(isLive)) continue;
+    if (locationKeyed.has(failure.check)) {
       const resolved = found.filter((entry) => /^resolved\b/.test(entry.status)).pop();
       if (resolved) {
         failure.route = 'user';
