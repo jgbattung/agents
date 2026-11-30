@@ -185,7 +185,7 @@ Start a new Claude Code session in any project and type `/`. You should see `/ar
 
 ### 6. Optional: Notion backlog mirror
 
-Only for allowlisted personal projects. Setup is in `skills/backlog-protocol/scripts/notion-sync/README.md`. A failed sync never blocks anything.
+Only for allowlisted personal projects. Setup is in `skills/backlog-protocol/scripts/notion-sync/README.md`. Run `npm install` in that folder once per machine. A failed sync never blocks anything.
 
 ---
 
@@ -225,9 +225,12 @@ The roles, the state files, and the scripts are the same in both. Only the coord
 worktree:
   sharedDirectories:
     - .gsd
+    - backlog   # only when the Backlog workflow option is on
 ```
 
-An existing `orca.yaml` is never edited: if it does not list `.gsd`, the script warns and prints the lines to add.
+**Share `backlog/` too.** When the project's Backlog workflow option is `on`, the script does the same for `backlog/`: it creates and git-excludes `backlog/` and `backlog/archive/` in the primary checkout, lists `backlog` in the `orca.yaml` it writes, and links each linked workspace's `backlog` to the primary one. Roles never create `backlog/` themselves. With the option off or absent, nothing about `backlog/` is done.
+
+An existing `orca.yaml` is never edited, with one exception: when it is exactly the `.gsd`-only file an older version of the script wrote and the Backlog option is on, the script upgrades it to also list `backlog`. For a hand-written `orca.yaml` that does not list `.gsd`, the script warns and prints the lines to add. If it does not list `backlog` (option on), the primary warns, and a linked workspace refuses to link `backlog`: it exits with an error and the lines to add, because Orca only unlinks listed directories when a workspace is removed.
 
 Known limits:
 
