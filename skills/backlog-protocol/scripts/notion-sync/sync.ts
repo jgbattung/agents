@@ -7,8 +7,9 @@
 
 import { Client, collectPaginatedAPI, isFullPage } from "@notionhq/client";
 import type { PageObjectResponse } from "@notionhq/client";
+import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { parse } from "yaml";
 
 const DATA_SOURCE_ID = "d8deea3f-48c5-4f86-8c5e-4d2c433ba57c";
@@ -26,8 +27,22 @@ type Row = {
   review: boolean;
 };
 
-function readTickets(root: string): Row[] {
-  const project = basename(root);
+// A linked worktree is named after its workspace, so take the name from the primary checkout.
+function projectName(root: string): string {
+  try {
+    const common = execFileSync(
+      "git",
+      ["-C", root, "rev-parse", "--path-format=absolute", "--git-common-dir"],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
+    ).trim();
+    if (basename(common) === ".git") return basename(dirname(common));
+  } catch {
+    // not a git repository: fall back to the folder name
+  }
+  return basename(root);
+}
+
+function readTickets(root: string, project: string): Row[] {
   const gsd = join(root, ".gsd");
   const hasReview = (slug: string) =>
     existsSync(join(gsd, `${slug}-review.md`)) || existsSync(join(gsd, "archive", `${slug}-review.md`));
@@ -99,14 +114,14 @@ async function main() {
   const rootArg = args.find((a) => !a.startsWith("--"));
   if (!rootArg) throw new Error("Usage: node sync.ts <project-root> [--dry-run]");
   const root = resolve(rootArg);
-  const project = basename(root);
+  const project = projectName(root);
   if (!PROJECTS.has(project)) {
     console.log(`notion-sync: ${project} is not mirrored to Notion; skipped`);
     return;
   }
   if (!process.env.NOTION_TOKEN) throw new Error("NOTION_TOKEN is not set");
 
-  const tickets = readTickets(root);
+  const tickets = readTickets(root, project);
   const notion = new Client({ auth: process.env.NOTION_TOKEN });
 
   const pages = (
