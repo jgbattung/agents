@@ -146,6 +146,15 @@ Once approved:
    - `status.md` in the `state-machine` format, with `stage: build`, `stop: none`, every task listed unticked, and one `## History` line;
    - `notes.md` with the five section headings from the `state-machine` skill, and your approach, trade-offs, and key decisions under `## Decisions`.
 4. **Finish.** Tell the user the plan is ready and that the coordinator can run it.
+   - **Inside Orca, interactive Standard Mode:** `TERM_PROGRAM` is `Orca`, or `orca status --json` succeeds, and you are not a one-shot subagent. Open the coordinator in a new pane to the right of this one, then tell the user it is running beside this pane. Run `orca` from PowerShell. From Git Bash, set `MSYS_NO_PATHCONV=1` first, or Git Bash rewrites `/coordinator` into a Windows path.
+     ```
+     orca terminal split --terminal $env:ORCA_TERMINAL_HANDLE --direction vertical --command "claude --dangerously-skip-permissions" --json
+     orca terminal wait --terminal <handle> --for tui-idle --timeout-ms 60000 --json
+     orca terminal send --terminal <handle> --text "/coordinator" --enter --json
+     ```
+     Keep the handle from `result.split.handle`.
+   - **Outside Orca:** tell the user to run `/coordinator` in a fresh session on the same branch.
+   - A one-shot subagent and the Investigation & Recovery and Remediation modes never open a coordinator: one is already running, or the user starts it.
 
 ## Spec File Structure
 
