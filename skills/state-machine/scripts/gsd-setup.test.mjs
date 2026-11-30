@@ -177,3 +177,102 @@ test('from the primary checkout, hides an existing untracked orca.yaml from git 
   assert.equal(second.stdout.trim(), 'gsd-setup: already set up');
   assert.equal(excludeLines(primary).filter((l) => l === 'orca.yaml').length, 1);
 });
+
+const ORCA_YAML_WITH_BACKLOG = `${EXPECTED_ORCA_YAML}    - backlog\n`;
+
+// The primary's project-context.md with the Backlog workflow option set to `value`.
+function backlogOption(primary, value) {
+  fs.mkdirSync(path.join(primary, '.gsd'), { recursive: true });
+  fs.writeFileSync(
+    path.join(primary, '.gsd', 'project-context.md'),
+    `# Project Context\n\n## Workflow options\n- Visual alignment (Lavish): off\n- Backlog (PM, backlog folder, roadmap, Notion): ${value}\n`,
+  );
+}
+
+test('with the Backlog option on, from a linked worktree, links the worktree backlog to a new primary backlog/archive and keeps both checkouts clean', () => {
+  const primary = repo();
+  backlogOption(primary, 'on');
+  const wt = worktree(primary);
+
+  const result = setup(wt);
+
+  assert.equal(result.status, 0, result.stderr);
+  const primaryBacklog = path.join(primary, 'backlog');
+  assert.ok(fs.statSync(path.join(primaryBacklog, 'archive')).isDirectory());
+  assert.equal(fs.readFileSync(path.join(primary, 'orca.yaml'), 'utf8'), ORCA_YAML_WITH_BACKLOG);
+  assert.ok(fs.lstatSync(path.join(wt, 'backlog')).isSymbolicLink());
+  fs.writeFileSync(path.join(wt, 'backlog', 'LG-001.md'), '# item\n');
+  assert.equal(fs.readFileSync(path.join(primaryBacklog, 'LG-001.md'), 'utf8'), '# item\n');
+  assert.equal(git(primary, 'status', '--porcelain', '--untracked-files=all'), '');
+  assert.equal(git(wt, 'status', '--porcelain', '--untracked-files=all'), '');
+});
+
+test('with the Backlog option off, creates no backlog anywhere and writes the .gsd-only orca.yaml', () => {
+  const primary = repo();
+  backlogOption(primary, 'off');
+  const wt = worktree(primary);
+
+  const result = setup(wt);
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(fs.existsSync(path.join(primary, 'backlog')), false);
+  assert.equal(fs.existsSync(path.join(wt, 'backlog')), false);
+  assert.equal(fs.readFileSync(path.join(primary, 'orca.yaml'), 'utf8'), EXPECTED_ORCA_YAML);
+});
+
+test('with the Backlog option on, upgrades an orca.yaml that is its own old .gsd-only output to list backlog', () => {
+  const primary = repo();
+  assert.equal(setup(primary).status, 0);
+  assert.equal(fs.readFileSync(path.join(primary, 'orca.yaml'), 'utf8'), EXPECTED_ORCA_YAML);
+  backlogOption(primary, 'on');
+
+  const result = setup(primary);
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(fs.readFileSync(path.join(primary, 'orca.yaml'), 'utf8'), ORCA_YAML_WITH_BACKLOG);
+});
+
+test('with the Backlog option on, leaves a hand-written orca.yaml without backlog byte-for-byte unchanged and warns with the lines to add', () => {
+  const handMade = 'worktree:\n  sharedDirectories:\n    - .gsd\n    - node_modules\n';
+  const primary = repo({ 'orca.yaml': handMade });
+  backlogOption(primary, 'on');
+
+  const result = setup(primary);
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(fs.readFileSync(path.join(primary, 'orca.yaml'), 'utf8'), handMade);
+  assert.match(result.stderr, /does not list backlog/);
+  assert.match(result.stderr, /worktree:\n\s+sharedDirectories:\n\s+- backlog/);
+});
+
+test('with the Backlog option on and a hand-written orca.yaml without backlog, a linked worktree exits 1 without linking backlog and prints the lines to add', () => {
+  const handMade = 'worktree:\n  sharedDirectories:\n    - .gsd\n    - node_modules\n';
+  const primary = repo({ 'orca.yaml': handMade });
+  backlogOption(primary, 'on');
+  const wt = worktree(primary);
+
+  const result = setup(wt);
+
+  assert.equal(result.status, 1);
+  assert.equal(fs.existsSync(path.join(wt, 'backlog')), false);
+  assert.match(result.stderr, /does not list backlog/);
+  assert.match(result.stderr, /worktree:\n\s+sharedDirectories:\n\s+- backlog/);
+  assert.equal(fs.readFileSync(path.join(primary, 'orca.yaml'), 'utf8'), handMade);
+});
+
+// Regression: roles created a stray per-worktree backlog/ when it was missing.
+test('with the Backlog option on, refuses to replace a worktree backlog that is a real directory with content, and exits 1', () => {
+  const primary = repo();
+  backlogOption(primary, 'on');
+  const wt = worktree(primary);
+  const ownBacklog = path.join(wt, 'backlog');
+  fs.mkdirSync(ownBacklog);
+  fs.writeFileSync(path.join(ownBacklog, 'LG-018.md'), '# stray\n');
+
+  const result = setup(wt);
+
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /has its own backlog/);
+  assert.equal(fs.lstatSync(ownBacklog).isSymbolicLink(), false);
+  assert.equal(fs.readFileSync(path.join(ownBacklog, 'LG-018.md'), 'utf8'), '# stray\n');
+});
