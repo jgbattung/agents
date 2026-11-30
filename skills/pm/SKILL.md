@@ -106,9 +106,10 @@ Before creating any files, present the decomposition to the user:
 
 Once approved:
 
-1. **Initialize the backlog folder** if it doesn't exist:
-   - Create `backlog/` and `backlog/archive/` at the project root
-   - Run `echo "backlog/" >> .git/info/exclude` to git-exclude it
+1. **Initialize the backlog folder and project context:**
+   - Run the Setup Rule from the `state-machine` skill.
+   - Create or update `.gsd/project-context.md` with the project name, a brief description, and the tech stack (derived from package manager files, repo structure, etc.), and a `## Workflow options` section with the Backlog option `on` (see the `state-machine` skill). This file will be extended by the Architect later.
+   - Run the Setup Rule again. With the Backlog option `on` it creates the shared `backlog/` and `backlog/archive/`. Never create `backlog/` by hand.
 
 2. **Determine the project prefix** for IDs:
    - If existing backlog items exist, use their prefix
@@ -120,15 +121,11 @@ Once approved:
    - Use the correct ID sequence (auto-increment from existing items)
    - Set status to `ready` for fully specified items, `draft` for items needing more detail
 
-4. **Bootstrap `.gsd/` project context** so downstream agents (Architect, Builder, etc.) have context from the start:
-   - Run the Setup Rule from the `state-machine` skill.
-   - Create `.gsd/project-context.md` with the project name, a brief description, and the tech stack (derived from package manager files, repo structure, etc.), and a `## Workflow options` section with the Backlog option `on` (see the `state-machine` skill). This file will be extended by the Architect later.
-
-5. **Generate the roadmap** following the roadmap-generator skill:
+4. **Generate the roadmap** following the roadmap-generator skill:
    - Create `backlog/ROADMAP.md` with progress bars per epic
    - Create `backlog/ROADMAP.html` with the visual kanban board
 
-6. **Present the final backlog** to the user using the backlog-list skill format.
+5. **Present the final backlog** to the user using the backlog-list skill format.
 
 ## Phase 6: Handoff
 

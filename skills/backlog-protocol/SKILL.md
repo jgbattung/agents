@@ -22,7 +22,8 @@ project-root/
 
 - The `backlog/` folder lives at the project root.
 - It is git-excluded via `.git/info/exclude` (not `.gitignore`).
-- If `backlog/` does not exist, create it and `backlog/archive/`, then run `echo "backlog/" >> .git/info/exclude`.
+- If `backlog/` does not exist, run the Setup Rule from the `state-machine` skill (it creates the shared folder when the Backlog workflow option is `on`). If it is still missing, stop and tell the user. Never create it by hand.
+- In an Orca linked worktree, `backlog/` is a link to the primary checkout's folder, so there is one shared copy.
 
 ## 2. Backlog Item File Format
 
@@ -134,9 +135,10 @@ node "${CLAUDE_SKILL_DIR}/scripts/notion-sync/sync.ts" .
 
 Used by the Integrator, only when the project's Backlog workflow option is `on`, a PR was opened in the current run, and the spec's **Backlog ID** names an item. Never guess an item from the `backlog/` folder.
 
-1. Archive the item per Section 6 (set `status: done`, move it to `backlog/archive/`).
-2. Load the `roadmap-generator` skill and regenerate `backlog/ROADMAP.md` and `backlog/ROADMAP.html`.
-3. Run the Notion sync per Section 7. A failure is a warning, never a blocker.
+1. Run the Setup Rule from the `state-machine` skill, so `backlog/` is the shared folder.
+2. Archive the item per Section 6 (set `status: done`, move it to `backlog/archive/`).
+3. Load the `roadmap-generator` skill and regenerate `backlog/ROADMAP.md` and `backlog/ROADMAP.html`.
+4. Run the Notion sync per Section 7. A failure is a warning, never a blocker.
 
 ## 9. Architect Intake
 
