@@ -148,7 +148,7 @@ Once approved:
 4. **Finish.** Tell the user the plan is ready and that the coordinator can run it.
    - **Inside Orca, interactive Standard Mode:** `TERM_PROGRAM` is `Orca`, or `orca status --json` succeeds, and you are not a one-shot subagent. Open the coordinator in a new pane to the right of this one, then tell the user it is running beside this pane. Run `orca` from PowerShell. From Git Bash, set `MSYS_NO_PATHCONV=1` first, or Git Bash rewrites `/coordinator` into a Windows path.
      ```
-     orca terminal split --terminal $env:ORCA_TERMINAL_HANDLE --direction vertical --command "claude --dangerously-skip-permissions" --json
+     orca terminal split --terminal $env:ORCA_TERMINAL_HANDLE --direction vertical --command "claude --dangerously-skip-permissions --name Coordinator" --json
      orca terminal wait --terminal <handle> --for tui-idle --timeout-ms 60000 --json
      orca terminal send --terminal <handle> --text "/coordinator" --enter --json
      ```

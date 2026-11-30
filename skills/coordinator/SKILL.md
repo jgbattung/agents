@@ -122,12 +122,13 @@ Use this section when you run inside Orca: the `TERM_PROGRAM` environment variab
 **Starting a role.** Start each role in a new pane below this one. Three commands, in order:
 
 ```
-orca terminal split --terminal $env:ORCA_TERMINAL_HANDLE --direction horizontal --command "claude --dangerously-skip-permissions" --json
+orca terminal split --terminal $env:ORCA_TERMINAL_HANDLE --direction horizontal --command "claude --dangerously-skip-permissions --name <Role>" --json
 orca terminal wait --terminal <handle> --for tui-idle --timeout-ms 60000 --json
 orca terminal send --terminal <handle> --text "/<command> Feature: <slug> Branch: <branch> State: .gsd/<slug>/ <instruction>" --enter --json
 ```
 
 - `<command>` is `builder`, `qa`, `reviewer`, or `integrator`. For the Architect's Remediation Mode it is `architect`.
+- `<Role>` is the session name shown as the terminal title, so the user can tell the panes apart: `Builder`, `QA`, `Reviewer`, `Integrator`, or `Architect`, matching `<command>`.
 - Keep the handle from `result.split.handle`. `--direction horizontal` opens the pane below this one.
 - `--dangerously-skip-permissions` matches how Orca starts agents. Without it, the role can stall on a permission prompt.
 - Send the prompt with `send`, never inside `--command`. The command is typed into the pane's shell, which would parse the user's quoted words a second time.

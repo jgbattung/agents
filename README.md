@@ -276,7 +276,7 @@ Known limits:
 
 Each new workspace then gets `.gsd` as a link to the primary checkout's folder (a junction on Windows). Removing a workspace leaves the primary folder intact.
 
-**Run a ticket.** Create a workspace for the ticket in Orca, open a Claude Code terminal in it, and run `/architect <ticket>`. After you approve the plan, the Architect opens the coordinator in a new pane to its right. The coordinator opens each role in a pane below itself and closes that pane when the role finishes. Starting with `/coordinator <ticket>` and no plan tells you to run `/architect` instead. A stop marks the workspace unread with a comment, which fires a system notification.
+**Run a ticket.** Create a workspace for the ticket in Orca, open a Claude Code terminal in it, and run `/architect <ticket>`. After you approve the plan, the Architect opens the coordinator in a new pane to its right. The coordinator opens each role in a pane below itself and closes that pane when the role finishes. Each pane's Claude session is named after its role (Coordinator, Builder, QA, Reviewer, Integrator, Architect), which becomes its terminal title. Starting with `/coordinator <ticket>` and no plan tells you to run `/architect` instead. A stop marks the workspace unread with a comment, which fires a system notification.
 
 **The Orca UI and the three gates.**
 - **Plan approval** happens in the Architect's pane.
