@@ -113,41 +113,43 @@ In Claude Code, roles other than the Architect's planning conversation run as su
 
 ## Runtime: Orca, stable commands
 
-Use this section when you run inside Orca: the `TERM_PROGRAM` environment variable is `Orca`, or `orca status --json` succeeds. One Orca workspace holds one ticket: its worktree, its branch, and this coordinator session. Each role runs in its own terminal tab of that workspace, where the user can watch it.
+Use this section when you run inside Orca: the `TERM_PROGRAM` environment variable is `Orca`, or `orca status --json` succeeds. One Orca workspace holds one ticket: its worktree, its branch, and this coordinator session. Each role runs in its own pane of this session's tab, below this session, where the user can watch it.
 
 **Running `orca`.** Run it from PowerShell. From Git Bash, set `MSYS_NO_PATHCONV=1` first: otherwise Git Bash rewrites an argument that starts with `/` (such as `/builder`) into a Windows path. Pass `--json` and read the result from the JSON.
 
-**Planning.** Open the Architect in a new tab of this workspace, passing the ticket verbatim, then tell the user to plan there and to run `/coordinator` here again once the plan is approved. Then stop.
+**Planning.** Do not open the Architect: it opens a coordinator itself once the plan is approved, which would leave two. Tell the user to run `/architect <the ticket, verbatim>` in this same pane. After they approve the plan, the Architect opens the coordinator beside it. Then stop.
+
+**Starting a role.** Start each role in a new pane below this one. Three commands, in order:
 
 ```
-orca agent launch --agent claude --surface terminal --worktree current --focus --prompt "/architect <the ticket, verbatim>" --json
-```
-
-**Starting a role.** Start each role in a new tab with its slash command and the fixed prompt, written on one line:
-
-```
-orca agent launch --agent claude --surface terminal --worktree current --prompt "/<command> Feature: <slug> Branch: <branch> State: .gsd/<slug>/ <instruction>" --json
+orca terminal split --terminal $env:ORCA_TERMINAL_HANDLE --direction horizontal --command "claude --dangerously-skip-permissions" --json
+orca terminal wait --terminal <handle> --for tui-idle --timeout-ms 60000 --json
+orca terminal send --terminal <handle> --text "/<command> Feature: <slug> Branch: <branch> State: .gsd/<slug>/ <instruction>" --enter --json
 ```
 
 - `<command>` is `builder`, `qa`, `reviewer`, or `integrator`. For the Architect's Remediation Mode it is `architect`.
-- Keep the handle from `result.outcome.handle`. If `result.outcome.kind` is not `terminal`, tell the user and stop: the rest of this section needs a terminal.
+- Keep the handle from `result.split.handle`. `--direction horizontal` opens the pane below this one.
+- `--dangerously-skip-permissions` matches how Orca starts agents. Without it, the role can stall on a permission prompt.
+- Send the prompt with `send`, never inside `--command`. The command is typed into the pane's shell, which would parse the user's quoted words a second time.
+- When the text holds the user's words, pass it so this session's PowerShell does not alter it either: for example a single-quoted string with each `'` doubled, or a single-quoted here-string.
+- If the split times out, re-run it with `--retry-split <leafId>` from the error, as the CLI's note says, instead of splitting again.
 - Run one role at a time. The pipeline for a feature is sequential.
 
-**Knowing a role finished.** Wait for its tab to go idle:
+**Knowing a role finished.** Wait for its pane to go idle:
 
 ```
 orca terminal wait --terminal <handle> --for tui-idle --timeout-ms 540000 --json
 ```
 
-- Exit 0 means the tab is idle, not that the role succeeded. Re-read `status.md` and the findings, and take the next row of the loop from them.
-- Exit 1 with `error.code` `timeout` means it is still working. Before waiting again, run `orca worktree ps --agent-wait --json` and find the row whose `address` is the handle. If its `state` is `waiting`, the role is stuck on a question in its own tab, which no role should ask. Tell the user which tab it is, and wait for them.
-- If the tab is idle and the role has not added a `## History` line, wait on the same handle once more before treating it as a role that ended without updating `status.md`.
-- When you have read the result, end the role's session, then close its tab:
+- Exit 0 means the pane is idle, not that the role succeeded. Re-read `status.md` and the findings, and take the next row of the loop from them.
+- Exit 1 with `error.code` `timeout` means it is still working. Before waiting again, run `orca worktree ps --agent-wait --json` and find the row whose `address` is the handle. If its `state` is `waiting`, the role is stuck on a question in its own pane, which no role should ask. Tell the user which pane it is, and wait for them.
+- If the pane is idle and the role has not added a `## History` line, wait on the same handle once more before treating it as a role that ended without updating `status.md`.
+- When you have read the result, end the role's session, then close its pane:
   ```
   orca terminal send --terminal <handle> --text "/exit" --enter --json
-  orca terminal close --terminal <handle> --tab --json
+  orca terminal close --terminal <handle> --json
   ```
-  The close can fail with `terminal_tab_close_timeout` while the session keeps running, and every session left open holds memory, so `/exit` comes first. If the close still fails, carry on: the tab holds only an idle shell.
+  Never pass `--tab` here: the role's pane shares a tab with this session and the Architect, and `--tab` would close all of them. `/exit` comes first because a session left open holds memory. If the close fails, carry on: the pane holds only an idle shell.
 
 **Showing a stop.** Show `stop_detail` verbatim in this session, as row 1 says, and mark the workspace so the user is notified even when they are looking elsewhere. This fires a system notification:
 
@@ -157,7 +159,7 @@ orca worktree set --worktree current --comment "<stop type> stop" --unread --jso
 
 After the user answers, clear it with `orca worktree set --worktree current --read --comment "" --json`.
 
-**After a stop.** Start a fresh tab of the role with the `Resume` instruction in the fixed prompt. Do not type the answer into the stopped role's tab: there the role is a subagent of that tab's session, and a subagent does not act on a decision relayed by another agent.
+**After a stop.** Start a fresh pane of the role, the same way, with the `Resume` instruction in the fixed prompt. Do not type the answer into the stopped role's pane: there the role is a subagent of that tab's session, and a subagent does not act on a decision relayed by another agent.
 
 **The gates.** Run the script yourself, following the `gates` skill.
 
