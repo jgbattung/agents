@@ -157,6 +157,14 @@ orca terminal wait --terminal <handle> --for tui-idle --timeout-ms 540000 --json
 orca worktree set --worktree current --comment "<stop type> stop" --unread --json
 ```
 
+When the stop is `ship-approval`, also open the PR draft as a tab in this workspace, so the user can read it rendered:
+
+```
+orca file open .gsd/<slug>/pr.md --json
+```
+
+It opens in the background, without `--focus`, so the user is not pulled away from another workspace (the notification brings them here). A re-stop after draft edits opens it again. If the command fails, carry on: the stop block is still shown.
+
 After the user answers, clear it with `orca worktree set --worktree current --read --comment "" --json`.
 
 **After a stop.** Start a fresh pane of the role, the same way, with the `Resume` instruction in the fixed prompt. Do not type the answer into the stopped role's pane: there the role is a subagent of that tab's session, and a subagent does not act on a decision relayed by another agent.
