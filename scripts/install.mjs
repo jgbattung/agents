@@ -5,6 +5,10 @@
 // Items are linked individually (never whole directories) so that files other
 // tools install into those folders do not end up inside this repository.
 // Nothing is ever overwritten: an existing path is reported and skipped.
+//
+// A global install also merges settings/claude.json into the provider's
+// settings.json, key by key: missing settings are added, existing values are
+// never changed (a differing value is kept and reported).
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -129,6 +133,67 @@ export function install({ repo = REPO_ROOT, targetRoot, scope, dryRun = false })
   return results;
 }
 
+const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+function deepEqual(a, b) {
+  if (isPlainObject(a) && isPlainObject(b)) {
+    const keys = Object.keys(a);
+    return keys.length === Object.keys(b).length && keys.every((k) => k in b && deepEqual(a[k], b[k]));
+  }
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((v, i) => deepEqual(v, b[i]));
+  }
+  return a === b;
+}
+
+/**
+ * Merges the settings template into settings.json without overwriting anything.
+ * Returns one result per template setting:
+ * { key, action: 'set' | 'would-set' | 'already-set' | 'differs' | 'skipped', reason? }
+ */
+export function mergeSettings({ templatePath, settingsPath, dryRun = false }) {
+  const template = JSON.parse(fs.readFileSync(templatePath, 'utf8'));
+  let existing = {};
+  if (exists(settingsPath)) {
+    let parsed;
+    try {
+      parsed = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+    } catch {
+      return [{ key: '(file)', action: 'skipped', reason: 'not valid JSON; left unchanged' }];
+    }
+    if (!isPlainObject(parsed)) {
+      return [{ key: '(file)', action: 'skipped', reason: 'not a JSON object; left unchanged' }];
+    }
+    existing = parsed;
+  }
+
+  const results = [];
+  let added = false;
+  const walk = (tpl, target, prefix) => {
+    for (const [name, value] of Object.entries(tpl)) {
+      const key = prefix ? `${prefix}.${name}` : name;
+      if (!(name in target)) {
+        if (!dryRun) target[name] = value;
+        added = true;
+        results.push({ key, action: dryRun ? 'would-set' : 'set' });
+      } else if (isPlainObject(value) && isPlainObject(target[name])) {
+        walk(value, target[name], key);
+      } else if (deepEqual(target[name], value)) {
+        results.push({ key, action: 'already-set' });
+      } else {
+        results.push({ key, action: 'differs', reason: `kept ${JSON.stringify(target[name])}` });
+      }
+    }
+  };
+  walk(template, existing, '');
+
+  if (added && !dryRun) {
+    fs.mkdirSync(path.dirname(settingsPath), { recursive: true });
+    fs.writeFileSync(settingsPath, `${JSON.stringify(existing, null, 2)}\n`);
+  }
+  return results;
+}
+
 function main() {
   const { values } = parseArgs({
     options: {
@@ -175,6 +240,24 @@ function main() {
     `\n${count('linked')} linked, ${count('would-link')} would link, ` +
       `${count('already-linked')} already linked, ${count('skipped')} skipped\n`,
   );
+
+  if (scope === 'global') {
+    const settings = mergeSettings({
+      templatePath: path.join(REPO_ROOT, 'settings', 'claude.json'),
+      settingsPath: path.join(targetRoot, 'settings.json'),
+      dryRun: values['dry-run'],
+    });
+    process.stdout.write('\n');
+    for (const r of settings) {
+      const note = r.reason ? ` (${r.reason})` : '';
+      process.stdout.write(`${r.action.padEnd(14)} settings.json ${r.key}${note}\n`);
+    }
+    const n = (action) => settings.filter((r) => r.action === action).length;
+    process.stdout.write(
+      `\n${n('set')} set, ${n('would-set')} would set, ${n('already-set')} already set, ` +
+        `${n('differs')} differ, ${n('skipped')} skipped (settings)\n`,
+    );
+  }
   return 0;
 }
 
