@@ -280,7 +280,7 @@ Each new workspace then gets `.gsd` as a link to the primary checkout's folder (
 
 **The Orca UI and the three gates.**
 - **Plan approval** happens in the Architect's pane.
-- **Before ship approval,** review the branch's diff in Orca and annotate the lines you want changed. A change you ask for there is unplanned work: send the annotations to the Architect, not to the Builder, so it is planned like any other fix. Then answer the ship-approval stop.
+- **Before ship approval,** review the branch's diff in Orca and annotate the lines you want changed. A change you ask for there is unplanned work: send the annotations to the Architect, not to the Builder, so it is planned like any other fix. The coordinator also opens the PR draft (`.gsd/<slug>/pr.md`) as a tab in the workspace, where you can read it rendered or edit it before you answer. Then answer the ship-approval stop.
 - **After the build,** use Design Mode in Orca's browser to point at UI elements you want adjusted. Those adjustments are unplanned work too, and go to the Architect the same way.
 
 ---
