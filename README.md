@@ -2,6 +2,8 @@
 
 A set of AI agent roles, skills, and scripts that take a ticket from plan to pull request, with you deciding at the points that matter and nowhere else.
 
+Setting up a new machine, or asked by the user to set this repo up? Follow **Setup** below, in order.
+
 The workflow is built on three rules:
 
 1. **Every role works in its own session.** No single context holds the whole feature.
@@ -132,60 +134,94 @@ The Architect asks about these once per project and records the answer under `##
 
 ## Setup
 
+This section is a runbook for a new machine (Windows or macOS). If you are an agent running it, work through the steps in order. A step marked **User** needs the person: stop, explain what is needed and why, and for a terminal command suggest they type `! <command>` so it runs in this session. Never guess an identity (name, email) or a secret (token).
+
 ### 1. Prerequisites
 
-| Tool | Needed for |
-|---|---|
-| Claude Code | Everything |
-| `git` | Everything |
-| Node.js 22+ | The install script, the gates script, and the optional Lavish and Notion pieces |
-| GitHub CLI (`gh`), authenticated with `gh auth login` | The Integrator (opening PRs), the Reviewer (reading PRs), and tickets given as GitHub issues |
+Check each tool first with its version command, and install only what is missing.
 
-### 2. Clone anywhere
+| Tool | Needed for | Windows (PowerShell) | macOS (Homebrew) | Check |
+|---|---|---|---|---|
+| Claude Code | Everything | `winget install Anthropic.ClaudeCode` | `brew install --cask claude-code` | `claude --version` |
+| `git` | Everything | `winget install --id Git.Git -e --source winget` | `brew install git` | `git --version` |
+| Node.js 22+ | The install script, the gates script, and the optional Lavish and Notion pieces | `winget install OpenJS.NodeJS.LTS` | `brew install node` | `node --version` |
+| GitHub CLI (`gh`) | The Integrator (opening PRs), the Reviewer (reading PRs), and tickets given as GitHub issues | `winget install GitHub.cli` | `brew install gh` | `gh --version` |
+| Orca | Running each role in its own terminal tab (see step 5) | [Download the installer](https://orca.dev/download) | `brew install --cask stablyai/orca/orca` | Open the app |
+
+Homebrew itself is installed from [brew.sh](https://brew.sh). Open a new terminal after installing a tool so it is on the `PATH`.
+
+### 2. User steps
+
+These cannot be done by an agent. Each one is **User**.
+
+1. **User:** sign in to Claude Code. Run `claude` and follow the browser prompts.
+2. **User:** sign in to GitHub with `gh auth login`.
+3. **User:** set the git identity. Ask which email to use, because work and personal machines differ.
+   ```bash
+   git config --global user.name "Your Name"
+   git config --global user.email "you@example.com"
+   ```
+4. **User, Windows only:** turn on Developer Mode (Settings, System, For developers) so symlinks can be created. Without it the install in step 4 fails.
+
+### 3. Clone anywhere
 
 ```bash
 git clone https://github.com/jgbattung/agents.git
 cd agents
 ```
 
-### 3. Install
+### 4. Install
 
-The install script links each agent, skill, and command individually into the tool's folders. It never overwrites anything: an existing path is reported and skipped.
+The install script links each agent, skill, and command individually into the tool's folders, and links `AGENTS.md` as `~/.claude/CLAUDE.md`. It never overwrites anything: an existing path is reported and skipped.
+
+A global install also merges `settings/claude.json` into `~/.claude/settings.json`. It adds each missing setting, creates the file if it does not exist, and never changes a value that is already there: a differing value is kept and reported as `differs`. A `settings.json` that is not valid JSON is left untouched and reported as skipped. The template includes `attribution` turned off, because the roles never add AI attribution to commits or PRs (Rule Zero of the `git-standards` skill) and the gates fail a branch that has any, so Claude Code's own default must not add it behind their back. To change a carried preference, edit `settings/claude.json`.
 
 ```bash
 # See what it would do
 node scripts/install.mjs --dry-run
 
-# All projects (links into ~/.claude, and AGENTS.md as ~/.claude/CLAUDE.md)
+# All projects (links into ~/.claude, merges the settings template)
 node scripts/install.mjs
 
-# One project only (links into <project>/.claude)
+# One project only (links into <project>/.claude; settings are not touched)
 node scripts/install.mjs --project /path/to/project
 ```
 
 - If a target folder such as `~/.claude/skills` is itself a symlink to somewhere else, the script refuses to link into it and says so. Remove that link first, or use a project install.
-- On Windows, creating symlinks needs Developer Mode or an elevated shell.
+- On Windows, an `EPERM` error on `symlink` means Developer Mode is off. Go back to the **User** step in step 2.
 - After pulling new agents or skills, run the script again. Existing links are left alone.
 
 `AGENTS.md` is the global instructions file. It carries the provider-neutral name; the script links it to the name each tool expects.
 
-### 4. Turn off Claude Code's own attribution
+### 5. Orca
 
-The roles never add AI attribution to commits or PRs (Rule Zero of the `git-standards` skill), and the gates fail a branch that has any. Also switch off the tool default so nothing appends it behind their back. Add this to `~/.claude/settings.json`:
+1. Install Orca (step 1).
+2. **User:** sign in to Orca.
+3. Open a Claude Code terminal in Orca once. Orca then writes its own hooks, status line, theme, the `ctrl+alt+g` shortcut, and its skills (`orca-cli`, `orca-computer-use`, `orchestration`). None of these are in this repository.
+4. Add your repositories in Orca again. Whether signing in restores them is not confirmed, so expect to re-add them.
 
-```json
-{
-  "attribution": { "commit": "", "pr": "" }
-}
-```
+For sharing `.gsd/` between workspaces, see **Runtimes > Orca** below.
 
-### 5. Verify
+### 6. Optional
 
-Start a new Claude Code session in any project and type `/`. You should see `/architect`, `/coordinator`, `/pm`, `/builder`, `/qa`, `/integrator`, and `/reviewer`. If they are missing, run the install script with `--dry-run` and read what it reports.
+- **Impeccable design hooks:** in a project where you use `/impeccable`, run `impeccable hooks on`. It writes the hooks itself.
+- **Notion backlog mirror:** only for allowlisted personal projects. Follow `skills/backlog-protocol/scripts/notion-sync/README.md`. Run `npm install` in that folder once per machine. On macOS, set `NOTION_TOKEN` in your shell profile (for example `export NOTION_TOKEN=...` in `~/.zshrc`) instead of a Windows user variable. A failed sync never blocks anything.
 
-### 6. Optional: Notion backlog mirror
+### 7. Verify
 
-Only for allowlisted personal projects. Setup is in `skills/backlog-protocol/scripts/notion-sync/README.md`. Run `npm install` in that folder once per machine. A failed sync never blocks anything.
+1. `node scripts/install.mjs --dry-run` reports `0 would link` and every setting `already-set`. A setting reported as `differs` is not an error: the existing value was kept, so tell the user which one.
+2. `gh auth status` shows you are logged in.
+3. Start a new Claude Code session in any project and type `/`. You should see `/architect`, `/coordinator`, `/pm`, `/builder`, `/qa`, `/integrator`, and `/reviewer`. If they are missing, read what the dry run reports.
+4. Inside Orca, the Orca status line shows in a Claude Code terminal.
+
+### 8. What does not carry over
+
+Out of scope for this repository, so expect to rebuild or skip them:
+
+- Claude Code memory (`~/.claude/projects/*/memory/`).
+- In-progress `.gsd/` state in your projects.
+- The permission allowlist. It is rebuilt as you approve commands.
+- Orca's local repository and workspace list (see step 5).
 
 ---
 
