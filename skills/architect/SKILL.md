@@ -60,6 +60,7 @@ In Investigation & Recovery and in Remediation:
 
       Wait for the answers. Do not guess.
    3. **Write the sections** as the `state-machine` skill defines them. `## Conventions` has: **Base branch**, **Branch naming**, **Commit format**, **PR template** (file path, or "none"), **Ticket reference**, **Protected files**, **Other team rules**. For an entry the user has no answer for, record the default and mark it `(default, unconfirmed)`: base branch `main`, branch naming `feature|fix|chore/short-description`, commit format per the `git-standards` skill, both workflow options `off`.
+   4. **Share the backlog.** If the Backlog option is now `on`, run the Setup Rule again, so the shared `backlog/` is created.
    - If you are running as a one-shot subagent and cannot ask, write the detected values marked `(detected, unconfirmed)`, set both workflow options `off`, and list the open questions in your final message.
 5. **Requirements.** Work from what you were given: a pasted description, or a GitHub issue (read it with `gh issue view <number> --json title,body`). When the Backlog workflow option is `on` and the request is `next` or names a backlog ID, load the `backlog-protocol` skill and follow its "Architect Intake" section. When the option is `off`, do not read backlog files.
 6. **Branch (Standard Mode only).** Run `git branch --show-current`. `<base-branch>` is the **Base branch** from `## Conventions`.
