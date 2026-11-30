@@ -146,7 +146,7 @@ Check each tool first with its version command, and install only what is missing
 | `git` | Everything | `winget install --id Git.Git -e --source winget` | `brew install git` | `git --version` |
 | Node.js 22+ | The install script, the gates script, and the optional Lavish and Notion pieces | `winget install OpenJS.NodeJS.LTS` | `brew install node` | `node --version` |
 | GitHub CLI (`gh`) | The Integrator (opening PRs), the Reviewer (reading PRs), and tickets given as GitHub issues | `winget install GitHub.cli` | `brew install gh` | `gh --version` |
-| Orca | Running each role in its own terminal tab (see step 5) | [Download the installer](https://orca.dev/download) | `brew install --cask stablyai/orca/orca` | Open the app |
+| Orca | Running each role in its own pane of the ticket's tab (see step 5) | [Download the installer](https://orca.dev/download) | `brew install --cask stablyai/orca/orca` | Open the app |
 
 Homebrew itself is installed from [brew.sh](https://brew.sh). Open a new terminal after installing a tool so it is on the `PATH`.
 
@@ -234,7 +234,7 @@ Out of scope for this repository, so expect to rebuild or skip them:
    /architect <ticket text, or a GitHub issue number or URL>
    ```
 4. Approve the proposal. The Architect writes the spec and plan to `.gsd/<slug>/`.
-5. In a fresh session on the same branch, run the pipeline:
+5. In a fresh session on the same branch, run the pipeline (inside Orca, the Architect opens the coordinator for you, to its right):
    ```
    /coordinator
    ```
@@ -249,7 +249,7 @@ To review someone else's PR, check out their branch and run `/reviewer <PR numbe
 | Runtime | Status | How roles run |
 |---|---|---|
 | **Claude Code** | Built | The Architect in its own session. Every other role as a subagent of the coordinator's session. |
-| **Orca ADE** | Built | Each role in its own terminal tab of the ticket's worktree, with one worktree per ticket. |
+| **Orca ADE** | Built | Each role in its own pane of the ticket's tab, with one worktree per ticket. |
 
 The roles, the state files, and the scripts are the same in both. Only the coordinator's runtime section differs.
 
@@ -276,10 +276,10 @@ Known limits:
 
 Each new workspace then gets `.gsd` as a link to the primary checkout's folder (a junction on Windows). Removing a workspace leaves the primary folder intact.
 
-**Run a ticket.** Create a workspace for the ticket in Orca, open a Claude Code terminal in it, and run `/coordinator <ticket>`. The coordinator opens the Architect in a new tab for planning; after you approve the plan there, run `/coordinator` again and it runs each role in its own tab. A stop marks the workspace unread with a comment, which fires a system notification.
+**Run a ticket.** Create a workspace for the ticket in Orca, open a Claude Code terminal in it, and run `/architect <ticket>`. After you approve the plan, the Architect opens the coordinator in a new pane to its right. The coordinator opens each role in a pane below itself and closes that pane when the role finishes. Starting with `/coordinator <ticket>` and no plan tells you to run `/architect` instead. A stop marks the workspace unread with a comment, which fires a system notification.
 
 **The Orca UI and the three gates.**
-- **Plan approval** happens in the Architect's tab.
+- **Plan approval** happens in the Architect's pane.
 - **Before ship approval,** review the branch's diff in Orca and annotate the lines you want changed. A change you ask for there is unplanned work: send the annotations to the Architect, not to the Builder, so it is planned like any other fix. Then answer the ship-approval stop.
 - **After the build,** use Design Mode in Orca's browser to point at UI elements you want adjusted. Those adjustments are unplanned work too, and go to the Architect the same way.
 
