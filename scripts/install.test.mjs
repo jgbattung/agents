@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 
-import { excludeFromGit, install } from './install.mjs';
+import { excludeFromGit, install, mergeSettings } from './install.mjs';
 
 function tempDir() {
   return fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'install-test-')));
@@ -121,4 +121,106 @@ test('a project install hides its links from git without touching other excludes
     fs.readFileSync(path.join(project, '.git', 'info', 'exclude'), 'utf8'),
     '.gsd/\n/.claude/agents/builder.md\n/.claude/skills/alpha\n/.claude/commands/builder.md\n',
   );
+});
+
+// A small settings template with a nested object, standing in for settings/claude.json.
+const TEMPLATE = {
+  attribution: { commit: '', pr: '' },
+  model: 'opus',
+  modelSettings: { 'claude-opus-5': { effortLevel: 'medium' } },
+};
+
+function writeTemplate() {
+  const templatePath = path.join(tempDir(), 'claude.json');
+  fs.writeFileSync(templatePath, JSON.stringify(TEMPLATE));
+  return templatePath;
+}
+
+test('settings merge creates settings.json with the template when it is absent', () => {
+  const templatePath = writeTemplate();
+  const settingsPath = path.join(tempDir(), '.claude', 'settings.json');
+
+  const results = mergeSettings({ templatePath, settingsPath });
+
+  assert.deepEqual(JSON.parse(fs.readFileSync(settingsPath, 'utf8')), TEMPLATE);
+  assert.deepEqual(results, [
+    { key: 'attribution', action: 'set' },
+    { key: 'model', action: 'set' },
+    { key: 'modelSettings', action: 'set' },
+  ]);
+});
+
+test('settings merge adds missing settings and keeps every existing key and value', () => {
+  const templatePath = writeTemplate();
+  const settingsPath = path.join(tempDir(), 'settings.json');
+  const hooks = { Stop: [{ hooks: [{ type: 'command', command: 'orca' }] }] };
+  fs.writeFileSync(
+    settingsPath,
+    JSON.stringify({ hooks, attribution: { commit: '' }, modelSettings: { other: { effortLevel: 'low' } } }),
+  );
+
+  const results = mergeSettings({ templatePath, settingsPath });
+
+  assert.deepEqual(JSON.parse(fs.readFileSync(settingsPath, 'utf8')), {
+    hooks,
+    attribution: { commit: '', pr: '' },
+    modelSettings: { other: { effortLevel: 'low' }, 'claude-opus-5': { effortLevel: 'medium' } },
+    model: 'opus',
+  });
+  assert.deepEqual(results, [
+    { key: 'attribution.commit', action: 'already-set' },
+    { key: 'attribution.pr', action: 'set' },
+    { key: 'model', action: 'set' },
+    { key: 'modelSettings.claude-opus-5', action: 'set' },
+  ]);
+});
+
+test('settings merge keeps a differing existing value and reports it as differs', () => {
+  const templatePath = writeTemplate();
+  const settingsPath = path.join(tempDir(), 'settings.json');
+  const existing = { ...TEMPLATE, model: 'sonnet', modelSettings: { 'claude-opus-5': { effortLevel: 'high' } } };
+  fs.writeFileSync(settingsPath, JSON.stringify(existing));
+
+  const results = mergeSettings({ templatePath, settingsPath });
+
+  assert.deepEqual(JSON.parse(fs.readFileSync(settingsPath, 'utf8')), existing);
+  assert.deepEqual(
+    results.filter((r) => r.action === 'differs'),
+    [
+      { key: 'model', action: 'differs', reason: 'kept "sonnet"' },
+      { key: 'modelSettings.claude-opus-5.effortLevel', action: 'differs', reason: 'kept "high"' },
+    ],
+  );
+});
+
+test('settings merge leaves a settings.json that is not valid JSON byte-for-byte unchanged', () => {
+  const templatePath = writeTemplate();
+  const settingsPath = path.join(tempDir(), 'settings.json');
+  fs.writeFileSync(settingsPath, '{ "model": "sonnet", // my note\n');
+
+  const results = mergeSettings({ templatePath, settingsPath });
+
+  assert.equal(fs.readFileSync(settingsPath, 'utf8'), '{ "model": "sonnet", // my note\n');
+  assert.deepEqual(results, [{ key: '(file)', action: 'skipped', reason: 'not valid JSON; left unchanged' }]);
+});
+
+test('a settings dry run writes nothing and reports what it would set', () => {
+  const templatePath = writeTemplate();
+  const home = tempDir();
+  const absentPath = path.join(home, '.claude', 'settings.json');
+  const existingPath = path.join(tempDir(), 'settings.json');
+  const existingText = JSON.stringify({ model: 'opus' });
+  fs.writeFileSync(existingPath, existingText);
+
+  const absent = mergeSettings({ templatePath, settingsPath: absentPath, dryRun: true });
+  const partial = mergeSettings({ templatePath, settingsPath: existingPath, dryRun: true });
+
+  assert.deepEqual(fs.readdirSync(home), []);
+  assert.equal(fs.readFileSync(existingPath, 'utf8'), existingText);
+  assert.deepEqual(absent.map((r) => r.action), ['would-set', 'would-set', 'would-set']);
+  assert.deepEqual(partial, [
+    { key: 'attribution', action: 'would-set' },
+    { key: 'model', action: 'already-set' },
+    { key: 'modelSettings', action: 'would-set' },
+  ]);
 });
