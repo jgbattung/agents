@@ -143,16 +143,25 @@ Once approved:
 3. **Feature folder.** Create `.gsd/<slug>/` with:
    - `spec.md` in the structure below;
    - `plan.xml` in the template below;
-   - `status.md` in the `state-machine` format, with `stage: build`, `stop: none`, every task listed unticked, and one `## History` line;
+   - `status.md` in the `state-machine` format, with `stage: build`, `stop: none`, an empty `runtimes:` line, every task listed unticked, and one `## History` line;
    - `notes.md` with the five section headings from the `state-machine` skill, and your approach, trade-offs, and key decisions under `## Decisions`.
 4. **Finish.** Tell the user the plan is ready and that the coordinator can run it.
-   - **Inside Orca, interactive Standard Mode:** `TERM_PROGRAM` is `Orca`, or `orca status --json` succeeds, and you are not a one-shot subagent. Open the coordinator in a new pane to the right of this one, then tell the user it is running beside this pane. Run `orca` from PowerShell. From Git Bash, set `MSYS_NO_PATHCONV=1` first, or Git Bash rewrites `/coordinator` into a Windows path.
+   - **Inside Orca, interactive Standard Mode:** `TERM_PROGRAM` is `Orca`, or `orca status --json` succeeds, and you are not a one-shot subagent. Open the coordinator in a new pane to the right of this one, then tell the user it is running beside this pane. Run `orca` from PowerShell. From Git Bash, set `MSYS_NO_PATHCONV=1` first, or Git Bash rewrites `/coordinator` into a Windows path. Resolve the `coordinator` runtime from `## Role runtimes` in `.gsd/project-context.md`, else `claude` (the new feature's `status.md` has no `runtimes:` pairs yet).
+
+     For `claude`:
      ```
      orca terminal split --terminal $env:ORCA_TERMINAL_HANDLE --direction vertical --command "claude --dangerously-skip-permissions --name Coordinator" --json
      orca terminal wait --terminal <handle> --for tui-idle --timeout-ms 60000 --json
      orca terminal send --terminal <handle> --text "/coordinator" --enter --json
      ```
-     Keep the handle from `result.split.handle`.
+     For `codex`:
+     ```
+     orca terminal split --terminal $env:ORCA_TERMINAL_HANDLE --direction vertical --command "codex --dangerously-bypass-approvals-and-sandbox -m gpt-6.2-astra -c model_reasoning_effort=medium" --json
+     orca terminal wait --terminal <handle> --for tui-idle --timeout-ms 60000 --json
+     orca terminal send --terminal <handle> --text "/rename Coordinator" --enter --json
+     orca terminal send --terminal <handle> --text '$coordinator' --enter --json
+     ```
+     Keep the handle from `result.split.handle`. The Codex model and effort are the coordinator's row in the model table of the `coordinator` skill; keep them in step with it.
    - **Outside Orca:** tell the user to run `/coordinator` in a fresh session on the same branch.
    - A one-shot subagent and the Investigation & Recovery and Remediation modes never open a coordinator: one is already running, or the user starts it.
 

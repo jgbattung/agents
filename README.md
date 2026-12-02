@@ -99,6 +99,7 @@ Git records what changed. These files record only what git cannot: what was appr
 | `architect` | The Architect's definition. Invoked as `/architect`. |
 | `coordinator` | The coordinator's definition. Invoked as `/coordinator`. |
 | `pm` | The PM's definition. Invoked as `/pm`. |
+| `builder-role`, `qa-role`, `reviewer-role`, `integrator-role` | The Builder, QA Engineer, Reviewer, and Integrator definitions. The Claude agent of each role loads its skill; in Codex the coordinator runs it as `$builder-role` and so on. Not invoked directly in Claude (use `/builder`, `/qa`, `/reviewer`, `/integrator`). |
 
 ### Workflow
 
@@ -146,6 +147,7 @@ Check each tool first with its version command, and install only what is missing
 | `git` | Everything | `winget install --id Git.Git -e --source winget` | `brew install git` | `git --version` |
 | Node.js 22+ | The install script, the gates script, and the optional Lavish and Notion pieces | `winget install OpenJS.NodeJS.LTS` | `brew install node` | `node --version` |
 | GitHub CLI (`gh`) | The Integrator (opening PRs), the Reviewer (reading PRs), and tickets given as GitHub issues | `winget install GitHub.cli` | `brew install gh` | `gh --version` |
+| Codex CLI | Running roles in Codex instead of Claude Code (optional, see **Claude or Codex per role**) | `npm install -g @openai/codex` | `npm install -g @openai/codex` | `codex --version` |
 | Orca | Running each role in its own pane of the ticket's tab (see step 5) | [Download the installer](https://orca.dev/download) | `brew install --cask stablyai/orca/orca` | Open the app |
 
 Homebrew itself is installed from [brew.sh](https://brew.sh). Open a new terminal after installing a tool so it is on the `PATH`.
@@ -161,7 +163,8 @@ These cannot be done by an agent. Each one is **User**.
    git config --global user.name "Your Name"
    git config --global user.email "you@example.com"
    ```
-4. **User, Windows only:** turn on Developer Mode (Settings, System, For developers) so symlinks can be created. Without it the install in step 4 fails.
+4. **User, only to run roles in Codex:** sign in to Codex with `codex login`.
+5. **User, Windows only:** turn on Developer Mode (Settings, System, For developers) so symlinks can be created. Without it the install in step 4 fails.
 
 ### 3. Clone anywhere
 
@@ -185,7 +188,15 @@ node scripts/install.mjs
 
 # One project only (links into <project>/.claude; settings are not touched)
 node scripts/install.mjs --project /path/to/project
+
+# Codex, all projects (skills into ~/.agents/skills, AGENTS.md as ~/.codex/AGENTS.md; no settings)
+node scripts/install.mjs --provider codex
+
+# Codex, one project only (skills into <project>/.agents/skills)
+node scripts/install.mjs --provider codex --project /path/to/project
 ```
+
+Run the script once per tool you use: the Claude install and the Codex install are separate. The Codex install links no agents or commands, because Codex has neither; it runs the roles as skills.
 
 - If a target folder such as `~/.claude/skills` is itself a symlink to somewhere else, the script refuses to link into it and says so. Remove that link first, or use a project install.
 - On Windows, an `EPERM` error on `symlink` means Developer Mode is off. Go back to the **User** step in step 2.
@@ -210,9 +221,10 @@ For sharing `.gsd/` between workspaces, see **Runtimes > Orca** below.
 ### 7. Verify
 
 1. `node scripts/install.mjs --dry-run` reports `0 would link` and every setting `already-set`. A setting reported as `differs` is not an error: the existing value was kept, so tell the user which one.
-2. `gh auth status` shows you are logged in.
-3. Start a new Claude Code session in any project and type `/`. You should see `/architect`, `/coordinator`, `/pm`, `/builder`, `/qa`, `/integrator`, and `/reviewer`. If they are missing, read what the dry run reports.
-4. Inside Orca, the Orca status line shows in a Claude Code terminal.
+2. After a Codex install, `node scripts/install.mjs --provider codex --dry-run` reports `0 would link`.
+3. `gh auth status` shows you are logged in.
+4. Start a new Claude Code session in any project and type `/`. You should see `/architect`, `/coordinator`, `/pm`, `/builder`, `/qa`, `/integrator`, and `/reviewer`. If they are missing, read what the dry run reports.
+5. Inside Orca, the Orca status line shows in a Claude Code terminal.
 
 ### 8. What does not carry over
 
@@ -249,9 +261,23 @@ To review someone else's PR, check out their branch and run `/reviewer <PR numbe
 | Runtime | Status | How roles run |
 |---|---|---|
 | **Claude Code** | Built | The Architect in its own session. Every other role as a subagent of the coordinator's session. |
-| **Orca ADE** | Built | Each role in its own pane of the ticket's tab, with one worktree per ticket. |
+| **Codex CLI** | Built | Each role in its own Orca pane. Outside Orca, the Architect, the PM, and single roles run by hand (`$architect`, `$pm`, `$builder-role`, and so on); the coordinated pipeline needs Orca. |
+| **Orca ADE** | Built | Each role in its own pane of the ticket's tab, with one worktree per ticket. Each pane runs Claude Code or Codex. |
 
-The roles, the state files, and the scripts are the same in both. Only the coordinator's runtime section differs.
+The roles, the state files, and the scripts are the same in all of them. Only the coordinator's runtime section differs.
+
+### Claude or Codex per role
+
+Each role can run in Claude Code or in Codex. The default is Claude.
+
+- **Project default:** a `## Role runtimes` section in `.gsd/project-context.md`, one line per role (`architect`, `coordinator`, `builder`, `qa`, `reviewer`, `integrator`), each `claude` or `codex`. You maintain it.
+  ```markdown
+  ## Role runtimes
+  - builder: codex
+  ```
+- **For one feature:** tell the coordinator, for example "use Codex for QA". It records the choice on the `runtimes:` line of the feature's `status.md`, which overrides the project default, and uses it the next time that role starts.
+- **Model and effort:** a Codex role runs on the model and effort equivalent to its Claude one. The table is in the `coordinator` skill, and a model is changed there only.
+- **Orca required:** the coordinator starts a Codex role in an Orca pane. A role you run by hand in Codex uses that session's model.
 
 ### Orca
 
