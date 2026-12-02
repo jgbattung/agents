@@ -74,11 +74,14 @@ what is done, and each role must form its judgment from the files and the code a
 
 **Planning and build work is routed to the roles, not hand-rolled inline.**
 
-- The entry points are slash commands:
-  - `/architect`, `/pm`, `/coordinator` - load that role into the main conversation
-    (interactive; the role can ask the user questions directly).
-  - `/builder`, `/qa`, `/integrator`, `/reviewer` - spawn that role as a subagent via the
+- The entry points differ by tool:
+  - Claude Code, slash commands. `/architect`, `/pm`, `/coordinator` load that role into
+    the main conversation (interactive; the role can ask the user questions directly).
+    `/builder`, `/qa`, `/integrator`, `/reviewer` spawn that role as a subagent via the
     `Agent` tool, for running a single role by hand.
+  - Codex, skills. `$architect`, `$pm`, `$coordinator` load that role into the session.
+    `$builder-role`, `$qa-role`, `$integrator-role`, `$reviewer-role` run that role in the
+    session, for running a single role by hand (start a fresh session for it).
 - When a request is about **planning a feature, researching an approach, or producing a
   spec or plan**, route it to the **Architect** rather than planning inline. Do not
   hand-roll a plan when the Architect exists.
@@ -95,4 +98,5 @@ what is done, and each role must form its judgment from the files and the code a
   request is handled *without* producing or updating them, the workflow was not
   followed - correct it.
 - `@RoleName` in a message is a soft alias for the same routing; treat it as an
-  explicit instruction to invoke that role exactly as its slash command would.
+  explicit instruction to invoke that role exactly as its entry point would in the tool
+  you are running in.
