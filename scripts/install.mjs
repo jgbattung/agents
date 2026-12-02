@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Links this repository's agents, skills, and commands into a provider's
-// configuration folder, one item at a time.
+// configuration folders, one item at a time. Providers: claude (agents, skills,
+// commands, CLAUDE.md, settings) and codex (skills and AGENTS.md only).
 //
 // Items are linked individually (never whole directories) so that files other
 // tools install into those folders do not end up inside this repository.
@@ -77,40 +78,70 @@ export function excludeFromGit(projectRoot, linkedPaths) {
   return lines;
 }
 
-/** Lists every link the install would create, without touching the disk. */
-export function planLinks({ repo = REPO_ROOT, targetRoot, scope }) {
+/**
+ * Lists every link the install would create, without touching the disk.
+ * `root` is the home folder (global) or the project folder (project). Claude
+ * links into `<root>/.claude` (or `targetRoot`, when given); Codex links the
+ * skills into `<root>/.agents/skills` and, globally, AGENTS.md as
+ * `<root>/.codex/AGENTS.md`. `base` is the folder a link's own parents are
+ * checked from: it is never checked or created itself.
+ */
+export function planLinks({ repo = REPO_ROOT, provider = 'claude', scope, root, targetRoot }) {
   const links = [];
+  if (provider === 'codex') {
+    for (const name of skillFolders(path.join(repo, 'skills'))) {
+      links.push({
+        src: path.join(repo, 'skills', name),
+        dest: path.join(root, '.agents', 'skills', name),
+        base: root,
+        type: 'dir',
+      });
+    }
+    if (scope === 'global') {
+      links.push({ src: path.join(repo, 'AGENTS.md'), dest: path.join(root, '.codex', 'AGENTS.md'), base: root, type: 'file' });
+    }
+    return links;
+  }
+  const base = targetRoot ?? path.join(root, '.claude');
   for (const name of markdownFiles(path.join(repo, 'agents'))) {
-    links.push({ src: path.join(repo, 'agents', name), dest: path.join(targetRoot, 'agents', name), type: 'file' });
+    links.push({ src: path.join(repo, 'agents', name), dest: path.join(base, 'agents', name), base, type: 'file' });
   }
   for (const name of skillFolders(path.join(repo, 'skills'))) {
-    links.push({ src: path.join(repo, 'skills', name), dest: path.join(targetRoot, 'skills', name), type: 'dir' });
+    links.push({ src: path.join(repo, 'skills', name), dest: path.join(base, 'skills', name), base, type: 'dir' });
   }
   for (const name of markdownFiles(path.join(repo, 'commands'))) {
-    links.push({ src: path.join(repo, 'commands', name), dest: path.join(targetRoot, 'commands', name), type: 'file' });
+    links.push({ src: path.join(repo, 'commands', name), dest: path.join(base, 'commands', name), base, type: 'file' });
   }
   if (scope === 'global') {
-    links.push({ src: path.join(repo, 'AGENTS.md'), dest: path.join(targetRoot, 'CLAUDE.md'), type: 'file' });
+    links.push({ src: path.join(repo, 'AGENTS.md'), dest: path.join(base, 'CLAUDE.md'), base, type: 'file' });
   }
   return links;
+}
+
+/** The first folder between `base` (exclusive) and the link's parent (inclusive) that is a symlink. */
+function symlinkedParent(base, parent) {
+  const folders = [];
+  for (let p = parent; p !== base && path.dirname(p) !== p; p = path.dirname(p)) folders.unshift(p);
+  return folders.find(isSymlink);
 }
 
 /**
  * Creates the links. Returns one result per link:
  * { src, dest, action: 'linked' | 'would-link' | 'already-linked' | 'skipped', reason? }
  */
-export function install({ repo = REPO_ROOT, targetRoot, scope, dryRun = false }) {
+export function install({ repo = REPO_ROOT, provider = 'claude', root, targetRoot, scope, dryRun = false }) {
   const results = [];
-  for (const link of planLinks({ repo, targetRoot, scope })) {
+  for (const link of planLinks({ repo, provider, scope, root, targetRoot })) {
     const parent = path.dirname(link.dest);
 
     // A parent that is itself a symlink points somewhere else (often another
     // repository). Linking into it would write files there, so refuse.
-    if (parent !== targetRoot && isSymlink(parent)) {
+    const linkedParent = symlinkedParent(link.base, parent);
+    if (linkedParent) {
       results.push({
         ...link,
         action: 'skipped',
-        reason: `${parent} is a symlink to ${fs.readlinkSync(parent)}; remove that link first`,
+        reason: `${linkedParent} is a symlink to ${fs.readlinkSync(linkedParent)}; remove that link first`,
       });
       continue;
     }
@@ -207,12 +238,13 @@ function main() {
 
   if (values.help) {
     process.stdout.write(
-      'Usage: node scripts/install.mjs [--provider claude] [--scope global | --project <path>] [--dry-run]\n',
+      'Usage: node scripts/install.mjs [--provider claude | codex] [--scope global | --project <path>] [--dry-run]\n',
     );
     return 0;
   }
-  if (values.provider !== 'claude') {
-    process.stderr.write(`Unsupported provider "${values.provider}". Supported: claude\n`);
+  const provider = values.provider;
+  if (provider !== 'claude' && provider !== 'codex') {
+    process.stderr.write(`Unsupported provider "${provider}". Supported: claude, codex\n`);
     return 2;
   }
   if (!values.project && values.scope !== 'global') {
@@ -221,14 +253,12 @@ function main() {
   }
 
   const scope = values.project ? 'project' : 'global';
-  const targetRoot = values.project
-    ? path.join(path.resolve(values.project), '.claude')
-    : path.join(os.homedir(), '.claude');
+  const root = values.project ? path.resolve(values.project) : os.homedir();
 
-  const results = install({ targetRoot, scope, dryRun: values['dry-run'] });
+  const results = install({ provider, root, scope, dryRun: values['dry-run'] });
   if (scope === 'project' && !values['dry-run']) {
     const ours = results.filter((r) => r.action === 'linked' || r.action === 'already-linked').map((r) => r.dest);
-    const excluded = excludeFromGit(path.resolve(values.project), ours);
+    const excluded = excludeFromGit(root, ours);
     if (excluded.length > 0) process.stdout.write(`${excluded.length} path(s) added to .git/info/exclude\n`);
   }
   for (const r of results) {
@@ -241,10 +271,10 @@ function main() {
       `${count('already-linked')} already linked, ${count('skipped')} skipped\n`,
   );
 
-  if (scope === 'global') {
+  if (scope === 'global' && provider === 'claude') {
     const settings = mergeSettings({
       templatePath: path.join(REPO_ROOT, 'settings', 'claude.json'),
-      settingsPath: path.join(targetRoot, 'settings.json'),
+      settingsPath: path.join(root, '.claude', 'settings.json'),
       dryRun: values['dry-run'],
     });
     process.stdout.write('\n');
