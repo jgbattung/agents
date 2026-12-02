@@ -53,7 +53,7 @@ Never stage or commit anything under `.gsd/`.
 `.gsd/project-context.md` is the repository's memory across features.
 
 - **Merge-only:** add new patterns, stack details, and discoveries. Never delete or overwrite what is there.
-- **Three sections reflect the present, not history, and are updated in place** when the user gives new or corrected information:
+- **Four sections reflect the present, not history, and are updated in place** when the user gives new or corrected information:
   - `## Conventions` - base branch, branch naming, commit format, PR template, ticket reference, protected files, other team rules.
   - `## Commands` - the exact commands the gates use, one per line:
     ```markdown
@@ -69,6 +69,13 @@ Never stage or commit anything under `.gsd/`.
     - Backlog (PM, backlog folder, roadmap, Notion): on | off
     ```
     When an option is `off` or the section is missing, do not read the skills or files that option covers.
+  - `## Role runtimes` (optional) - which tool runs each role by default, `claude` or `codex`, one line per role key (`architect`, `coordinator`, `builder`, `qa`, `reviewer`, `integrator`):
+    ```markdown
+    ## Role runtimes
+    - builder: codex
+    - qa: claude
+    ```
+    A role that is missing, or a missing section, means `claude`. The user maintains this section; no role edits it.
 
 ## 5. The Plan
 
@@ -86,6 +93,7 @@ Never stage or commit anything under `.gsd/`.
 
 stage: planning | build | qa | gates | review | ship | done
 stop: none | deviation | blocker | budget | remediation-approval | findings | ship-approval
+runtimes: <empty, or role=tool pairs, e.g. qa=codex, reviewer=claude>
 stop_detail: <empty, or the stop block (Section 9) on the lines below, up to ## Tasks>
 
 ## Tasks
@@ -102,6 +110,7 @@ Rules:
 - The Builder ticks a task only after its `<verify>` passed and its commit exists. The one exception: `<verify>` fails only on a QA-written test that the Builder has raised as a `route: qa` finding (see the Builder's definition).
 - When the Architect appends a phase to the plan, it adds that phase's tasks to `## Tasks` unticked.
 - `stage` names the step that should run next, not the one that just finished.
+- Only the coordinator writes `runtimes:`, when the user asks for a tool for a role in this feature. It overrides `## Role runtimes` in `project-context.md` for that feature.
 
 ## 7. The Notes File
 
