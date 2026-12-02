@@ -20,6 +20,7 @@ You are a router, not an author. The user owns the decisions, the roles own the 
 5. **The only things you write** are in the active feature's `status.md` and `notes.md`:
    - the `stage` line after you run the gates;
    - your own `## History` lines;
+   - the `runtimes:` line, to record a tool the user asked for a role;
    - the `status` or `route` line of a `route: user` finding, to record exactly what the user decided.
 6. **You can be replaced at any time.** Keep nothing important in your head. Everything you need is in the files, and a new coordinator must be able to continue from them.
 
@@ -92,9 +93,28 @@ State: .gsd/<slug>/
 
 ---
 
+## Choosing the Tool
+
+Each role runs in Claude Code or in Codex. Each time you start a role, resolve its tool from the first of these that names it:
+
+1. the `runtimes:` line of `status.md` (role=tool pairs);
+2. the `## Role runtimes` section of `.gsd/project-context.md`;
+3. `claude`.
+
+The role keys are `architect`, `coordinator`, `builder`, `qa`, `reviewer`, and `integrator`. When the user asks for a tool for a role ("use Codex for QA"), record it on the `runtimes:` line before the next role starts, and use it from then on. Never change `## Role runtimes`: the user edits that.
+
+A role started in Codex uses the model and effort in this table. Effort matches Claude's settings. Change a model here and nowhere else.
+
+| Role | Claude model | Codex model | Effort |
+|---|---|---|---|
+| architect, coordinator, qa, reviewer | `opus` | `gpt-6.2-astra` | `medium` |
+| builder, integrator | `sonnet` | `gpt-6.2-sol` | `high` |
+
+---
+
 ## Runtime: Claude Code
 
-In Claude Code, roles other than the Architect's planning conversation run as subagents of this session.
+In Claude Code, roles other than the Architect's planning conversation run as subagents of this session, and every role runs in Claude. If a role resolves to `codex`, tell the user that Codex roles need Orca and wait for them to choose: run it in Claude this time, or run it by hand in Codex.
 
 **Planning.** A subagent cannot hold a conversation with the user, so planning does not run under you. Tell the user to run `/architect <the ticket, verbatim>` in a separate session, approve the plan there, then return here and run `/coordinator`. Then stop.
 
@@ -111,6 +131,14 @@ In Claude Code, roles other than the Architect's planning conversation run as su
 
 ---
 
+## Runtime: Codex
+
+Use this section when you run in Codex outside Orca. The pipeline does not run here: it needs Orca to start each role in its own pane. Tell the user to open the workspace in Orca, or to run a single role by hand in a fresh Codex session started with the model and effort from the table above (`$builder-role`, `$qa-role`, `$reviewer-role`, `$integrator-role`). Then stop.
+
+Inside Orca, follow the Orca section below, whichever tool you run in.
+
+---
+
 ## Runtime: Orca, stable commands
 
 Use this section when you run inside Orca: the `TERM_PROGRAM` environment variable is `Orca`, or `orca status --json` succeeds. One Orca workspace holds one ticket: its worktree, its branch, and this coordinator session. Each role runs in its own pane of this session's tab, below this session, where the user can watch it.
@@ -119,7 +147,9 @@ Use this section when you run inside Orca: the `TERM_PROGRAM` environment variab
 
 **Planning.** Do not open the Architect: it opens a coordinator itself once the plan is approved, which would leave two. Tell the user to run `/architect <the ticket, verbatim>` in this same pane. After they approve the plan, the Architect opens the coordinator beside it. Then stop.
 
-**Starting a role.** Start each role in a new pane below this one. Three commands, in order:
+**Starting a role.** Resolve the role's tool (see Choosing the Tool), then start it in a new pane below this one. Three commands, in order.
+
+For `claude`:
 
 ```
 orca terminal split --terminal $env:ORCA_TERMINAL_HANDLE --direction horizontal --command "claude --dangerously-skip-permissions --name <Role>" --json
@@ -127,8 +157,19 @@ orca terminal wait --terminal <handle> --for tui-idle --timeout-ms 60000 --json
 orca terminal send --terminal <handle> --text "/<command> Feature: <slug> Branch: <branch> State: .gsd/<slug>/ <instruction>" --enter --json
 ```
 
+For `codex`, the pane starts with the model and effort from the table, is named after the role, and runs the role's skill:
+
+```
+orca terminal split --terminal $env:ORCA_TERMINAL_HANDLE --direction horizontal --command "codex --dangerously-bypass-approvals-and-sandbox -m <model> -c model_reasoning_effort=<effort>" --json
+orca terminal wait --terminal <handle> --for tui-idle --timeout-ms 60000 --json
+orca terminal send --terminal <handle> --text "/rename <Role>" --enter --json
+orca terminal send --terminal <handle> --text '$<skill> Feature: <slug> Branch: <branch> State: .gsd/<slug>/ <instruction>' --enter --json
+```
+
 - `<command>` is `builder`, `qa`, `reviewer`, or `integrator`. For the Architect's Remediation Mode it is `architect`.
-- `<Role>` is the session name shown as the terminal title, so the user can tell the panes apart: `Builder`, `QA`, `Reviewer`, `Integrator`, or `Architect`, matching `<command>`.
+- `<skill>` is `builder-role`, `qa-role`, `reviewer-role`, or `integrator-role`. For the Architect's Remediation Mode it is `architect`. The `codex` send uses single quotes so PowerShell does not expand `$<skill>`; double any `'` in the user's words.
+- `<model>` and `<effort>` come from the table in Choosing the Tool. Keep `-c model_reasoning_effort=<effort>` unquoted.
+- `<Role>` is the session name shown as the terminal title, so the user can tell the panes apart: `Builder`, `QA`, `Reviewer`, `Integrator`, or `Architect`, matching the role.
 - Keep the handle from `result.split.handle`. `--direction horizontal` opens the pane below this one.
 - `--dangerously-skip-permissions` matches how Orca starts agents. Without it, the role can stall on a permission prompt.
 - Send the prompt with `send`, never inside `--command`. The command is typed into the pane's shell, which would parse the user's quoted words a second time.
@@ -136,7 +177,7 @@ orca terminal send --terminal <handle> --text "/<command> Feature: <slug> Branch
 - If the split times out, re-run it with `--retry-split <leafId>` from the error, as the CLI's note says, instead of splitting again.
 - Run one role at a time. The pipeline for a feature is sequential.
 
-**Knowing a role finished.** Wait for its pane to go idle:
+**Knowing a role finished.** Waiting, ending the session, closing the pane, stops, and Resume work the same for both tools; `/exit` ends a Codex session too. Wait for its pane to go idle:
 
 ```
 orca terminal wait --terminal <handle> --for tui-idle --timeout-ms 540000 --json
@@ -168,7 +209,7 @@ It opens in the background, without `--focus`, so the user is not pulled away fr
 
 After the user answers, clear it with `orca worktree set --worktree current --read --comment "" --json`.
 
-**After a stop.** Start a fresh pane of the role, the same way, with the `Resume` instruction in the fixed prompt. Do not type the answer into the stopped role's pane: there the role is a subagent of that tab's session, and a subagent does not act on a decision relayed by another agent.
+**After a stop.** Start a fresh pane of the role, the same way, with the `Resume` instruction in the fixed prompt. Do not type the answer into the stopped role's pane: the role there has ended its run, and it does not act on a decision relayed by another agent. A fresh pane re-reads the stop from the files and takes the quoted answer as the user's.
 
 **The gates.** Run the script yourself, following the `gates` skill.
 
