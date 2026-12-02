@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 import { excludeFromGit, install, mergeSettings } from './install.mjs';
 
@@ -120,6 +122,60 @@ test('a project install hides its links from git without touching other excludes
   assert.equal(
     fs.readFileSync(path.join(project, '.git', 'info', 'exclude'), 'utf8'),
     '.gsd/\n/.claude/agents/builder.md\n/.claude/skills/alpha\n/.claude/commands/builder.md\n',
+  );
+});
+
+// The codex provider is driven through the command line, because the settings
+// merge and the git exclude are decided there. HOME and USERPROFILE point at a
+// temporary folder, so the real home folder is never touched.
+const SCRIPT = fileURLToPath(new URL('./install.mjs', import.meta.url));
+const REPO = path.resolve(path.dirname(SCRIPT), '..');
+const REPO_SKILLS = fs
+  .readdirSync(path.join(REPO, 'skills'))
+  .filter((name) => fs.existsSync(path.join(REPO, 'skills', name, 'SKILL.md')))
+  .sort();
+
+function runInstall(home, args) {
+  const result = spawnSync(process.execPath, [SCRIPT, ...args], {
+    env: { ...process.env, HOME: home, USERPROFILE: home },
+    encoding: 'utf8',
+  });
+  assert.equal(result.status, 0, result.stderr);
+}
+
+test('codex global install links every skill and AGENTS.md, and nothing else', () => {
+  const home = tempDir();
+
+  runInstall(home, ['--provider', 'codex']);
+
+  // No .claude folder: no agents, no commands, no CLAUDE.md, no settings.json.
+  assert.deepEqual(fs.readdirSync(home).sort(), ['.agents', '.codex']);
+  assert.deepEqual(fs.readdirSync(path.join(home, '.agents')), ['skills']);
+  assert.deepEqual(fs.readdirSync(path.join(home, '.agents', 'skills')).sort(), REPO_SKILLS);
+  for (const name of REPO_SKILLS) {
+    assert.equal(fs.readlinkSync(path.join(home, '.agents', 'skills', name)), path.join(REPO, 'skills', name));
+  }
+  assert.deepEqual(fs.readdirSync(path.join(home, '.codex')), ['AGENTS.md']);
+  assert.equal(fs.readlinkSync(path.join(home, '.codex', 'AGENTS.md')), path.join(REPO, 'AGENTS.md'));
+});
+
+test('codex project install links the skills into the project and hides exactly those from git', () => {
+  const home = tempDir();
+  const project = tempDir();
+  fs.mkdirSync(path.join(project, '.git', 'info'), { recursive: true });
+  fs.writeFileSync(path.join(project, '.git', 'info', 'exclude'), '.gsd/\n');
+
+  runInstall(home, ['--provider', 'codex', '--project', project]);
+
+  assert.deepEqual(fs.readdirSync(home), []);
+  assert.deepEqual(fs.readdirSync(project).sort(), ['.agents', '.git']);
+  assert.deepEqual(fs.readdirSync(path.join(project, '.agents', 'skills')).sort(), REPO_SKILLS);
+  for (const name of REPO_SKILLS) {
+    assert.equal(fs.readlinkSync(path.join(project, '.agents', 'skills', name)), path.join(REPO, 'skills', name));
+  }
+  assert.equal(
+    fs.readFileSync(path.join(project, '.git', 'info', 'exclude'), 'utf8'),
+    `.gsd/\n${REPO_SKILLS.map((name) => `/.agents/skills/${name}`).join('\n')}\n`,
   );
 });
 
