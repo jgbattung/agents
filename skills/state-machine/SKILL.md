@@ -75,7 +75,7 @@ Never stage or commit anything under `.gsd/`.
     - builder: codex
     - qa: claude
     ```
-    A role that is missing, or a missing section, means `claude`. The user maintains this section; no role edits it.
+    A role that is missing, or a missing section, falls back to the role's default tool in the `coordinator` skill's model table (`codex` for `qa` and `reviewer`, `claude` for the rest). The user maintains this section; no role edits it.
 
 ## 5. The Plan
 
