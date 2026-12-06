@@ -99,16 +99,17 @@ Each role runs in Claude Code or in Codex. Each time you start a role, resolve i
 
 1. the `runtimes:` line of `status.md` (role=tool pairs);
 2. the `## Role runtimes` section of `.gsd/project-context.md`;
-3. `claude`.
+3. the role's `Default tool` in the table below.
 
 The role keys are `architect`, `coordinator`, `builder`, `qa`, `reviewer`, and `integrator`. When the user asks for a tool for a role ("use Codex for QA"), record it on the `runtimes:` line before the next role starts, and use it from then on. Never change `## Role runtimes`: the user edits that.
 
-A role started in Codex uses the model and effort in this table. Effort matches Claude's settings. Change a model here and nowhere else.
+A role started in Codex uses the model and effort in this table. Effort matches Claude's settings. Change a model or a default tool here and nowhere else.
 
-| Role | Claude model | Codex model | Effort |
-|---|---|---|---|
-| architect, coordinator, qa, reviewer | `opus` | `gpt-6.2-astra` | `medium` |
-| builder, integrator | `sonnet` | `gpt-6.2-sol` | `high` |
+| Role | Default tool | Claude model | Codex model | Effort |
+|---|---|---|---|---|
+| qa, reviewer | `codex` | `opus` | `gpt-6.2-astra` | `medium` |
+| architect, coordinator | `claude` | `opus` | `gpt-6.2-astra` | `medium` |
+| builder, integrator | `claude` | `sonnet` | `gpt-6.2-sol` | `high` |
 
 ---
 
