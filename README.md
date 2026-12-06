@@ -268,7 +268,7 @@ The roles, the state files, and the scripts are the same in all of them. Only th
 
 ### Claude or Codex per role
 
-Each role can run in Claude Code or in Codex. The default is Claude.
+Each role can run in Claude Code or in Codex. QA and the Reviewer default to Codex, and every other role to Claude. The defaults live in the `coordinator` skill's model table. They apply to roles the coordinator starts: `/qa` and `/reviewer` run by hand still use Claude.
 
 - **Project default:** a `## Role runtimes` section in `.gsd/project-context.md`, one line per role (`architect`, `coordinator`, `builder`, `qa`, `reviewer`, `integrator`), each `claude` or `codex`. You maintain it.
   ```markdown
