@@ -32,7 +32,8 @@ You decide from two sources and nothing else: `status.md`, and the `severity`, `
 
 ## Starting
 
-- **You were given a ticket and the branch has no `.gsd/<slug>/` folder:** planning is needed. Planning is a conversation between the user and the Architect, and it does not happen through you. Start it the way your runtime section describes, passing the ticket verbatim.
+- **You were given a ticket ID that has `spec:` and the branch has no `.gsd/<slug>/` folder:** start the Architect in Ticket Planning Mode (row 0 of the loop), then continue with the loop on the branch the Architect created.
+- **You were given a ticket or request without `spec:`, and the branch has no `.gsd/<slug>/` folder:** tell the user to run `/spec <ticket>` and stop. Planning new work is a conversation between the user and `/spec`, and it does not happen through you.
 - **The branch has a `.gsd/<slug>/` folder:** continue it with the loop below, whatever stage it is in.
 - **Several folders exist and none matches the branch:** say which exist and ask.
 
@@ -44,11 +45,15 @@ Repeat until a row tells you to wait or to finish. After each role ends, re-read
 
 | # | Condition | Action |
 |---|---|---|
+| 0 | A ticket ID with `spec:` was given and there is no feature folder | Architect, Ticket Planning Mode (one-shot, no stop). It sets `stage: plan-review` |
+| 0b | `stage: planning` | Architect, Ticket Planning Mode, to finish the plan |
 | 1 | `stop` is not `none` | Show `stop_detail` verbatim. Wait for the user. Pass the answer verbatim, in the `Resume` instruction, to a fresh instance of the role that raised the stop |
 | 2 | An open finding has `route: user` | Show that finding verbatim. Wait. Then record exactly what the user decided on its `status` line (`accepted by user`, or `resolved (<commit hash>)` when the user fixed it themselves and a re-run of the gates confirms it), or change its `route` to the one the user chose. Nothing else |
-| 3 | An open blocker or important finding has `route: architect` | Architect, Remediation Mode. It ends on a `remediation-approval` stop (row 1) |
+| 3 | An open blocker or important finding has `route: architect`, and no task in `status.md` is ticked | Architect, Ticket Planning Mode (plan revision) |
+| 3b | An open blocker or important finding has `route: architect`, and a task is ticked | Architect, Remediation Mode. It ends on a `remediation-approval` stop (row 1) only when the fix leaves the approved spec |
 | 4 | An open blocker or important finding has `route: direct` | Builder, instruction "fix direct findings" |
 | 5 | An open blocker or important finding has `route: qa` | QA Engineer. It enters Re-Verification Mode by itself |
+| 5b | `stage: plan-review` | Reviewer, Plan Mode |
 | 6 | `stage: build` | Builder, instruction "build" |
 | 7 | `stage: qa` | QA Engineer |
 | 8 | `stage: gates` | Run the gates yourself, as the `gates` skill describes, with `--notes`. If they pass, set `stage: review`. If they fail, the findings are now in `notes.md`: leave `stage` as it is. Add a `## History` line either way |
@@ -81,7 +86,10 @@ State: .gsd/<slug>/
 | QA Engineer | `Run QA for this feature.` |
 | Reviewer | `Self mode. Review this feature.` |
 | Integrator, run 1 | `Run 1.` |
-| Architect, row 3 | `Remediation Mode. Plan the open findings with route: architect.` |
+| Architect, row 0 | `Ticket Planning Mode. Plan <ID>.` (the ticket ID as the user gave it; there is no slug yet, so this prompt has only this line) |
+| Architect, rows 0b and 3 | `Ticket Planning Mode. Plan this feature's ticket.` |
+| Architect, row 3b | `Remediation Mode. Plan the open findings with route: architect.` |
+| Reviewer, row 5b | `Plan Mode. Review this feature's plan.` |
 | Any role, after a stop | `Resume. The user's answer to your <stop type> stop: "<the answer, verbatim>"` |
 
 ## Talking to the User
@@ -115,9 +123,9 @@ A role started in Codex uses the model and effort in this table. Effort matches 
 
 ## Runtime: Claude Code
 
-In Claude Code, roles other than the Architect's planning conversation run as subagents of this session, and every role runs in Claude. If a role resolves to `codex`, tell the user that Codex roles need Orca and wait for them to choose: run it in Claude this time, or run it by hand in Codex.
+In Claude Code, roles run as subagents of this session, and every role runs in Claude. If a role resolves to `codex`, tell the user that Codex roles need Orca and wait for them to choose: run it in Claude this time, or run it by hand in Codex.
 
-**Planning.** A subagent cannot hold a conversation with the user, so planning does not run under you. Tell the user to run `/architect <the ticket, verbatim>` in a separate session, approve the plan there, then return here and run `/coordinator`. Then stop.
+**Planning.** New work is planned by `/spec`, which holds a conversation with the user and does not run under you. Tell the user to run `/spec <the ticket, verbatim>` in a separate session, approve the spec there, then return here and run `/coordinator <ticket ID>`. Then stop.
 
 **Starting a role.** Use the Agent tool with the role's agent type as it appears in your list of available agent types: Builder, QAEngineer, Reviewer, Integrator, Architect. The prompt is the fixed shape above.
 
@@ -146,7 +154,7 @@ Use this section when you run inside Orca: the `TERM_PROGRAM` environment variab
 
 **Running `orca`.** Run it from PowerShell. From Git Bash, set `MSYS_NO_PATHCONV=1` first: otherwise Git Bash rewrites an argument that starts with `/` (such as `/builder`) into a Windows path. Pass `--json` and read the result from the JSON.
 
-**Planning.** Do not open the Architect: it opens a coordinator itself once the plan is approved, which would leave two. Tell the user to run `/architect <the ticket, verbatim>` in this same pane. After they approve the plan, the Architect opens the coordinator beside it. Then stop.
+**Planning.** Do not open `/spec`: it opens a coordinator itself once the spec is approved, which would leave two. Tell the user to run `/spec <the ticket, verbatim>` in this same pane. After they approve the spec, it opens the coordinator beside it. Then stop.
 
 **Starting a role.** Resolve the role's tool (see Choosing the Tool), then start it in a new pane below this one. Three commands, in order.
 
@@ -167,8 +175,8 @@ orca terminal send --terminal <handle> --text "/rename <Role>" --enter --json
 orca terminal send --terminal <handle> --text '$<skill> Feature: <slug> Branch: <branch> State: .gsd/<slug>/ <instruction>' --enter --json
 ```
 
-- `<command>` is `builder`, `qa`, `reviewer`, or `integrator`. For the Architect's Remediation Mode it is `architect`.
-- `<skill>` is `builder-role`, `qa-role`, `reviewer-role`, or `integrator-role`. For the Architect's Remediation Mode it is `architect`. The `codex` send uses single quotes so PowerShell does not expand `$<skill>`; double any `'` in the user's words.
+- `<command>` is `builder`, `qa`, `reviewer`, or `integrator`. For the Architect (Ticket Planning Mode or Remediation Mode) it is `architect`.
+- `<skill>` is `builder-role`, `qa-role`, `reviewer-role`, or `integrator-role`. For the Architect it is `architect`. The `codex` send uses single quotes so PowerShell does not expand `$<skill>`; double any `'` in the user's words.
 - `<model>` and `<effort>` come from the table in Choosing the Tool. Keep `-c model_reasoning_effort=<effort>` unquoted.
 - `<Role>` is the session name shown as the terminal title, so the user can tell the panes apart: `Builder`, `QA`, `Reviewer`, `Integrator`, or `Architect`, matching the role.
 - Keep the handle from `result.split.handle`. `--direction horizontal` opens the pane below this one.

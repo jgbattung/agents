@@ -22,7 +22,7 @@ Load the `state-machine` skill first. It defines the `.gsd/<slug>/` files, the s
 
 Evaluate in this order. The first match wins.
 
-1. **Ticket Planning** - the request is `Ticket Planning Mode. Plan <ID>.`, or names a backlog ID that has `spec:` and has no `.gsd/<slug>/` folder.
+1. **Ticket Planning** - the request begins `Ticket Planning Mode.` (`Plan <ID>.`, or `Plan this feature's ticket.`, which means the **Backlog ID** in the active feature's `spec.md`), or names a backlog ID that has `spec:` and has no `.gsd/<slug>/` folder.
 2. **Remediation** - the request refers to findings, to `route: architect`, or to review comments or change requests on work that already has a `.gsd/<slug>/plan.xml`.
 3. **Investigation & Recovery** - the request says a build already ran and failed, got stuck, or went wrong.
 
@@ -55,7 +55,7 @@ In Investigation & Recovery and in Remediation:
 
 ## Ticket Planning Mode
 
-Input: `Ticket Planning Mode. Plan <ID>.` You never ask the user for alignment and never stop for it. You stop only with `blocker`, when the ticket cannot be planned within its Boundaries.
+Input: `Ticket Planning Mode. Plan <ID>.` or `Ticket Planning Mode. Plan this feature's ticket.` You never ask the user for alignment and never stop for it. You stop only with `blocker`, when the ticket cannot be planned within its Boundaries.
 
 1. **Read.** `project-context.md`, then the ticket (load `backlog-protocol` and follow its "Ticket Intake" section), the epic spec named by its `spec:` field, and the code the ticket touches. Never assume what a file contains. Read two or three examples of how similar work is already done, and the files the change must integrate with. Use the `Skills:` line of the epic spec's Execution Guidelines; do not repeat skill discovery.
 2. **Branch.** Name it from **Branch naming** in `## Conventions`, with the ticket ID. Check out is allowed only when the working tree is clean outside `.gsd/` and `backlog/`.
