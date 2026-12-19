@@ -6,7 +6,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { excludeFromGit, install, mergeSettings, removeStaleLinks } from './install.mjs';
+import { excludeFromGit, install, mergeSettings } from './install.mjs';
 
 function tempDir() {
   return fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'install-test-')));
@@ -125,38 +125,6 @@ test('a project install hides its links from git without touching other excludes
   );
 });
 
-// A target where skills/alpha points at a skill deleted from the repository,
-// skills/beta at a live skill, and skills/other at a missing path outside it.
-function targetWithStaleLink() {
-  const repo = fakeRepo();
-  fs.mkdirSync(path.join(repo, 'skills', 'beta'));
-  fs.writeFileSync(path.join(repo, 'skills', 'beta', 'SKILL.md'), 'skill');
-  const targetRoot = path.join(tempDir(), '.claude');
-  install({ repo, targetRoot, scope: 'project' });
-  fs.rmSync(path.join(repo, 'skills', 'alpha'), { recursive: true });
-  fs.symlinkSync(path.join(tempDir(), 'gone'), path.join(targetRoot, 'skills', 'other'), 'dir');
-  return { repo, targetRoot };
-}
-
-test('removes a link into the repository whose target no longer exists, and keeps live links and links elsewhere', () => {
-  const { repo, targetRoot } = targetWithStaleLink();
-
-  const results = removeStaleLinks({ repo, targetRoot, scope: 'project' });
-
-  assert.deepEqual(results, [{ dest: path.join(targetRoot, 'skills', 'alpha'), action: 'removed-stale' }]);
-  assert.deepEqual(fs.readdirSync(path.join(targetRoot, 'skills')).sort(), ['beta', 'other']);
-  assert.equal(fs.readlinkSync(path.join(targetRoot, 'agents', 'builder.md')), path.join(repo, 'agents', 'builder.md'));
-});
-
-test('a dry run reports a stale link into the repository without removing it', () => {
-  const { repo, targetRoot } = targetWithStaleLink();
-
-  const results = removeStaleLinks({ repo, targetRoot, scope: 'project', dryRun: true });
-
-  assert.deepEqual(results, [{ dest: path.join(targetRoot, 'skills', 'alpha'), action: 'would remove-stale' }]);
-  assert.deepEqual(fs.readdirSync(path.join(targetRoot, 'skills')).sort(), ['alpha', 'beta', 'other']);
-});
-
 // The codex provider is driven through the command line, because the settings
 // merge and the git exclude are decided there. HOME and USERPROFILE point at a
 // temporary folder, so the real home folder is never touched.
@@ -173,6 +141,7 @@ function runInstall(home, args) {
     encoding: 'utf8',
   });
   assert.equal(result.status, 0, result.stderr);
+  return result.stdout;
 }
 
 test('codex global install links every skill and AGENTS.md, and nothing else', () => {
@@ -209,6 +178,40 @@ test('codex project install links the skills into the project and hides exactly 
     fs.readFileSync(path.join(project, '.git', 'info', 'exclude'), 'utf8'),
     `.gsd/\n${REPO_SKILLS.map((name) => `/.agents/skills/${name}`).join('\n')}\n`,
   );
+});
+
+// A project whose skills folder already holds a link to a skill deleted from the
+// repository, and a link to a missing path outside the repository.
+function projectWithStaleLink() {
+  const project = tempDir();
+  const skills = path.join(project, '.agents', 'skills');
+  fs.mkdirSync(path.join(project, '.git', 'info'), { recursive: true });
+  fs.mkdirSync(skills, { recursive: true });
+  fs.symlinkSync(path.join(REPO, 'skills', 'deleted-skill-fixture'), path.join(skills, 'deleted-skill-fixture'), 'dir');
+  fs.symlinkSync(path.join(tempDir(), 'gone'), path.join(skills, 'other'), 'dir');
+  return { project, skills, stale: path.join(skills, 'deleted-skill-fixture') };
+}
+
+const staleLines = (stdout) => stdout.split('\n').filter((line) => /remove(d)?-stale /.test(line));
+
+test('install removes a link into the repository whose target no longer exists, and keeps live links and links elsewhere', () => {
+  const { project, skills, stale } = projectWithStaleLink();
+
+  const stdout = runInstall(tempDir(), ['--provider', 'codex', '--project', project]);
+
+  assert.deepEqual(fs.readdirSync(skills).sort(), [...REPO_SKILLS, 'other'].sort());
+  assert.deepEqual(staleLines(stdout), [`removed-stale  ${stale}`]);
+  assert.match(stdout, /, 1 stale removed\n/);
+});
+
+test('an install dry run reports a stale link into the repository without removing it', () => {
+  const { project, skills, stale } = projectWithStaleLink();
+
+  const stdout = runInstall(tempDir(), ['--provider', 'codex', '--project', project, '--dry-run']);
+
+  assert.deepEqual(fs.readdirSync(skills).sort(), ['deleted-skill-fixture', 'other']);
+  assert.deepEqual(staleLines(stdout), [`would remove-stale ${stale}`]);
+  assert.match(stdout, /, 1 stale would be removed\n/);
 });
 
 test('install leaves stale links alone in a target folder under a symlinked ancestor', () => {
