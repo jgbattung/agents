@@ -24,7 +24,10 @@ Run this whenever `.gsd/project-context.md` lacks `## Conventions`, `## Commands
 
    Wait for the answers. Do not guess.
 3. **Write the sections** as the `state-machine` skill defines them. `## Conventions` has: **Base branch**, **Branch naming**, **Commit format**, **PR template** (file path, or "none"), **Ticket reference**, **Protected files**, **Other team rules**. For an entry the user has no answer for, record the default and mark it `(default, unconfirmed)`: base branch `main`, branch naming `feature|fix|chore/short-description`, commit format per the `git-standards` skill, Visual alignment `off`.
-4. **Turn the Backlog option on.** `/spec` writes tickets, so set `Backlog: on` in `## Workflow options` and run the Setup Rule again, so the shared `backlog/` is created.
+
+## Step 1b - Backlog On
+
+Whenever `## Workflow options` in `.gsd/project-context.md` has the Backlog option `off` or missing, whether or not Step 1 ran, set it `on` and run the Setup Rule again. `/spec` writes tickets, so the shared `backlog/` must exist before any backlog file is read or written.
 
 ## Step 2 - Intake
 
