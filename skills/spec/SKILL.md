@@ -1,6 +1,6 @@
 ---
 name: spec
-description: The /spec role - interviews the user, researches the codebase, and writes an approved epic spec and its ticket breakdown to .gsd/specs/ and backlog/. Use to start any new work: an idea, a PRD, a bug, or an existing backlog item.
+description: 'The /spec role - interviews the user, researches the codebase, and writes an approved epic spec and its ticket breakdown to .gsd/specs/ and backlog/. Use to start any new work: an idea, a PRD, a bug, or an existing backlog item.'
 argument-hint: [idea, PRD path, GitHub issue, bug, or backlog ID]
 disable-model-invocation: true
 ---
