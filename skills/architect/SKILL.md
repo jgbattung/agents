@@ -57,15 +57,21 @@ In Investigation & Recovery and in Remediation:
 
 Input: `Ticket Planning Mode. Plan <ID>.` or `Ticket Planning Mode. Plan this feature's ticket.` You never ask the user for alignment and never stop for it. You stop only with `blocker`, when the ticket cannot be planned within its Boundaries.
 
+**Entry.** Choose one path from the state before step 1:
+- No feature folder for the ticket: full planning, steps 1 to 6.
+- A folder with `status.md` and no `plan.xml` (`stage: planning`): continue from step 1 without creating a branch, and keep that `status.md`'s History, stop and notes.
+- A folder with `plan.xml`, no ticked task, and open `route: architect` plan findings: revision only, step 5.
+
 1. **Read.** `project-context.md`, then the ticket (load `backlog-protocol` and follow its "Ticket Intake" section), the epic spec named by its `spec:` field, and the code the ticket touches. Never assume what a file contains. Read two or three examples of how similar work is already done, and the files the change must integrate with. Use the `Skills:` line of the epic spec's Execution Guidelines; do not repeat skill discovery.
 2. **Branch.** Name it from **Branch naming** in `## Conventions`, with the ticket ID. Check out is allowed only when the working tree is clean outside `.gsd/` and `backlog/`.
    - The base is the branch of the first dependency in `depends:` whose PR is not merged (`gh pr view <branch> --json state`, state not `MERGED`), else the **Base branch**.
-   - If the current branch already has no `.gsd/<slug>/` folder and no commits of its own (`git log <base>..HEAD` is empty), it is a fresh branch made for this work: use it.
+   - Reuse the current branch only when all hold: it is neither the Base branch nor a dependency's branch; it follows **Branch naming**; the selected base is an ancestor of it (`git merge-base --is-ancestor <base> HEAD`); `git log <base>..HEAD` is empty; it has no `.gsd/<slug>/` folder. Otherwise run `git checkout -b <branch-name> <base>`.
    - If `git checkout -b <branch-name> <base>` fails, HALT: report the git error and write nothing.
+   - Right after the branch exists, write `.gsd/<slug>/status.md` with `stage: planning`, `stop: none`, an empty `runtimes:` line, an empty `## Tasks`, and a `## History` line, so a `blocker` stop raised later in this run is recorded there. Step 3 completes the folder and sets `stage: plan-review`.
 3. **Write the feature folder** `.gsd/<slug>/`:
    - `spec.md` in the structure below, filled from the ticket and the epic spec: the ticket's acceptance criteria and boundaries, the epic spec path under **Spec**, the **Backlog ID**, and the **Risk tier**. You may raise the ticket's risk tier, never lower it; record why under `## Decisions`.
    - `plan.xml` in the template below. Tasks are vertical and each has a `<verify>`.
-   - `status.md` in the `state-machine` format, with `stage: plan-review`, `stop: none`, an empty `runtimes:` line, every task listed unticked, and one `## History` line.
+   - `status.md` in the `state-machine` format (update the early one in place, keeping its History), with `stage: plan-review`, `stop: none`, an empty `runtimes:` line, every task listed unticked, and one `## History` line.
    - `notes.md` with the five section headings from the `state-machine` skill, and your approach and key decisions under `## Decisions`.
 4. **Backlog.** Set the ticket `status: in-progress` and sync Notion, per "Ticket Intake". Add net-new patterns and discoveries to `.gsd/project-context.md`; never delete what is there.
 5. **Revising a plan.** When you are re-run on a feature whose `status.md` has no ticked task and whose `notes.md` has open `route: architect` plan findings, revise `plan.xml` in place (the plan is unbuilt, so rewriting is allowed), set those findings `planned (<task id>)`, and set `stage: plan-review` again.
