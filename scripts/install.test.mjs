@@ -6,7 +6,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { excludeFromGit, install, mergeSettings } from './install.mjs';
+import { excludeFromGit, install, mergeSettings, removeStaleLinks } from './install.mjs';
 
 function tempDir() {
   return fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'install-test-')));
@@ -123,6 +123,38 @@ test('a project install hides its links from git without touching other excludes
     fs.readFileSync(path.join(project, '.git', 'info', 'exclude'), 'utf8'),
     '.gsd/\n/.claude/agents/builder.md\n/.claude/skills/alpha\n/.claude/commands/builder.md\n',
   );
+});
+
+// A target where skills/alpha points at a skill deleted from the repository,
+// skills/beta at a live skill, and skills/other at a missing path outside it.
+function targetWithStaleLink() {
+  const repo = fakeRepo();
+  fs.mkdirSync(path.join(repo, 'skills', 'beta'));
+  fs.writeFileSync(path.join(repo, 'skills', 'beta', 'SKILL.md'), 'skill');
+  const targetRoot = path.join(tempDir(), '.claude');
+  install({ repo, targetRoot, scope: 'project' });
+  fs.rmSync(path.join(repo, 'skills', 'alpha'), { recursive: true });
+  fs.symlinkSync(path.join(tempDir(), 'gone'), path.join(targetRoot, 'skills', 'other'), 'dir');
+  return { repo, targetRoot };
+}
+
+test('removes a link into the repository whose target no longer exists, and keeps live links and links elsewhere', () => {
+  const { repo, targetRoot } = targetWithStaleLink();
+
+  const results = removeStaleLinks({ repo, targetRoot, scope: 'project' });
+
+  assert.deepEqual(results, [{ dest: path.join(targetRoot, 'skills', 'alpha'), action: 'removed-stale' }]);
+  assert.deepEqual(fs.readdirSync(path.join(targetRoot, 'skills')).sort(), ['beta', 'other']);
+  assert.equal(fs.readlinkSync(path.join(targetRoot, 'agents', 'builder.md')), path.join(repo, 'agents', 'builder.md'));
+});
+
+test('a dry run reports a stale link into the repository without removing it', () => {
+  const { repo, targetRoot } = targetWithStaleLink();
+
+  const results = removeStaleLinks({ repo, targetRoot, scope: 'project', dryRun: true });
+
+  assert.deepEqual(results, [{ dest: path.join(targetRoot, 'skills', 'alpha'), action: 'would remove-stale' }]);
+  assert.deepEqual(fs.readdirSync(path.join(targetRoot, 'skills')).sort(), ['alpha', 'beta', 'other']);
 });
 
 // The codex provider is driven through the command line, because the settings
