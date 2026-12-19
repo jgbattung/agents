@@ -152,7 +152,7 @@ Used by the Integrator, only when the project's Backlog workflow option is `on`,
 
 ## 9. Ticket Intake
 
-Used by the coordinator and by the Architect in Ticket Planning Mode, only when the project's Backlog workflow option is `on`.
+Used by the coordinator and by the Architect in Ticket Planning Mode, only when the project's Backlog workflow option is `on`. The coordinator reads only the frontmatter fields: `spec:` for the spec check, and the selection fields for `next`. The Architect reads the whole ticket.
 
 - **Backlog ID:** read `backlog/{ID}-*.md` for the title, description, acceptance criteria, `spec`, `depends` and `risk-tier`.
 - **Spec required:** the item must have `spec:`. If it does not, tell the user to run `/spec {ID}` and stop.

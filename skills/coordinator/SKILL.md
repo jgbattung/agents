@@ -32,12 +32,12 @@ You decide from two sources and nothing else: `status.md`, and the `severity`, `
 
 ## Starting
 
-- **You were given a ticket ID that has `spec:` and the branch has no `.gsd/<slug>/` folder:** start the Architect in Ticket Planning Mode (row 0 of the loop), then continue with the loop on the branch the Architect created.
+- **You were given a ticket ID that has `spec:` and the branch has no `.gsd/<slug>/` folder:** start the Architect in Ticket Planning Mode (row 0 of the loop). If the current branch still has no `.gsd/<slug>/` folder after it ends, show the Architect's final message and stop; do not start it again. Otherwise continue with the loop on the branch the Architect created.
 - **You were given a ticket or request without `spec:`, and the branch has no `.gsd/<slug>/` folder:** tell the user to run `/spec <ticket>` and stop. Planning new work is a conversation between the user and `/spec`, and it does not happen through you.
 - **The branch has a `.gsd/<slug>/` folder:** continue it with the loop below, whatever stage it is in.
 - **Several folders exist and none matches the branch:** say which exist and ask.
 
-A ticket can be pasted text, a GitHub issue number or URL, or, when the project's Backlog workflow option is `on`, a backlog ID or `next`. Pass it on as given. Do not fetch or summarize it yourself.
+A ticket can be pasted text, a GitHub issue number or URL, or, when the project's Backlog workflow option is `on`, a backlog ID or `next`. Pass it on as given. Do not fetch or summarize it yourself. The one lookup you may make is metadata: to tell whether a backlog ID has `spec:`, read only the frontmatter `spec:` line of `backlog/{ID}-*.md`, and for `next`, only the frontmatter fields that `backlog-protocol` "Ticket Intake" names for selection. Never read a ticket's body. Pasted text and GitHub issues have no `spec:`.
 
 ## The Loop
 
@@ -46,9 +46,9 @@ Repeat until a row tells you to wait or to finish. After each role ends, re-read
 | # | Condition | Action |
 |---|---|---|
 | 0 | A ticket ID with `spec:` was given and there is no feature folder | Architect, Ticket Planning Mode (one-shot, no stop). It sets `stage: plan-review` |
-| 0b | `stage: planning` | Architect, Ticket Planning Mode, to finish the plan |
 | 1 | `stop` is not `none` | Show `stop_detail` verbatim. Wait for the user. Pass the answer verbatim, in the `Resume` instruction, to a fresh instance of the role that raised the stop |
 | 2 | An open finding has `route: user` | Show that finding verbatim. Wait. Then record exactly what the user decided on its `status` line (`accepted by user`, or `resolved (<commit hash>)` when the user fixed it themselves and a re-run of the gates confirms it), or change its `route` to the one the user chose. Nothing else |
+| 2b | `stage: planning` | Architect, Ticket Planning Mode, to finish the plan |
 | 3 | An open blocker or important finding has `route: architect`, and no task in `status.md` is ticked | Architect, Ticket Planning Mode (plan revision) |
 | 3b | An open blocker or important finding has `route: architect`, and a task is ticked | Architect, Remediation Mode. It ends on a `remediation-approval` stop (row 1) only when the fix leaves the approved spec |
 | 4 | An open blocker or important finding has `route: direct` | Builder, instruction "fix direct findings" |
@@ -87,7 +87,7 @@ State: .gsd/<slug>/
 | Reviewer | `Self mode. Review this feature.` |
 | Integrator, run 1 | `Run 1.` |
 | Architect, row 0 | `Ticket Planning Mode. Plan <ID>.` (the ticket ID as the user gave it; there is no slug yet, so this prompt has only this line) |
-| Architect, rows 0b and 3 | `Ticket Planning Mode. Plan this feature's ticket.` |
+| Architect, rows 2b and 3 | `Ticket Planning Mode. Plan this feature's ticket.` |
 | Architect, row 3b | `Remediation Mode. Plan the open findings with route: architect.` |
 | Reviewer, row 5b | `Plan Mode. Review this feature's plan.` |
 | Any role, after a stop | `Resume. The user's answer to your <stop type> stop: "<the answer, verbatim>"` |
