@@ -69,7 +69,7 @@ Never stage or commit anything under `.gsd/`.
     ```markdown
     ## Workflow options
     - Visual alignment (Lavish): on | off
-    - Backlog (PM, backlog folder, roadmap, Notion): on | off
+    - Backlog (/spec tickets, backlog folder, roadmap, Notion): on | off
     ```
     When an option is `off` or the section is missing, do not read the skills or files that option covers.
   - `## Role runtimes` (optional) - which tool runs each role by default, `claude` or `codex`, one line per role key (`architect`, `coordinator`, `builder`, `qa`, `reviewer`, `integrator`):
