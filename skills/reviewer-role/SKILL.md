@@ -73,7 +73,7 @@ You review a plan before it is built. You never stop for the user. Use the doubt
 
 ### Epic spec
 
-Your prompt names a spec, `.gsd/specs/<spec-slug>.md`.
+Your prompt names a draft spec, `.gsd/specs/<spec-slug>.draft.md`. Write the review to `.gsd/specs/<spec-slug>.review.md`.
 
 1. Load the `state-machine` skill. Read the spec and its ticket breakdown, and the code they touch.
 2. Check: every acceptance criterion has an ID, a proof tag, and a ticket that covers it; tickets are thin, vertical, and independently shippable; `depends:` and risk tiers are right; Boundaries and Pre-authorized Decisions do not contradict the tickets or each other.

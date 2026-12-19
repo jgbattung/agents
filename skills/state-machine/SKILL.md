@@ -23,6 +23,7 @@ Git already records what changed. These files record only what git cannot: what 
     review.md                 the Reviewer's last self review
     pr.md                     the PR draft awaiting ship approval
   specs/<spec-slug>.md        epic spec written by /spec, shared by every feature
+  specs/<spec-slug>.draft.md  the epic spec while it awaits approval
   specs/<spec-slug>.review.md the Reviewer's plan review of that epic spec
   peer-reviews/<slug>.md      Reviewer output for another developer's PR
 ```
@@ -50,7 +51,7 @@ Never stage or commit anything under `.gsd/`.
 - If no folder matches the current branch, do not pick another one. Say which folders exist and ask.
 - `.gsd/specs/` and `.gsd/peer-reviews/` are not feature folders.
 - Read and write only the active feature's folder and `project-context.md`. Other features' folders belong to other work. Two exceptions:
-  - **Shared epic specs.** `/spec` writes `specs/<spec-slug>.md`. The Reviewer in Plan Mode writes `specs/<spec-slug>.review.md`. The Architect in Ticket Planning Mode and the Reviewer in Plan Mode read the epic spec a ticket names in `spec:`. Any role may read the epic spec named under **Spec** in the active feature's `spec.md`.
+  - **Shared epic specs.** `/spec` writes the draft `specs/<spec-slug>.draft.md` and renames it to `specs/<spec-slug>.md` on approval; only a file without `.draft` is approved, and tickets and the Architect never name a draft. The Reviewer in Plan Mode writes `specs/<spec-slug>.review.md`. The Architect in Ticket Planning Mode and the Reviewer in Plan Mode read the epic spec a ticket names in `spec:`. Any role may read the epic spec named under **Spec** in the active feature's `spec.md`.
   - **Pre-feature planning.** The coordinator's ticket-planning start and the Architect in Ticket Planning Mode run before a feature folder exists. The Architect creates it, so the "no folder matches, ask" rule does not apply to them.
 
 ## 4. Project Context

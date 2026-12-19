@@ -71,7 +71,7 @@ Settle every open decision now, so no one asks the user again later.
 
 ## Step 5 - Draft
 
-Write the epic spec to `.gsd/specs/<spec-slug>.md` (kebab-case slug of the feature or epic), with these sections:
+If `.gsd/specs/<spec-slug>.md` already exists, it is an approved spec that tickets may name: never overwrite or edit it. Choose a distinct slug and tell the user which existing spec the new one differs from. Write the epic spec as a draft to `.gsd/specs/<spec-slug>.draft.md` (kebab-case slug of the feature or epic), with these sections:
 
 - **Objectives** and **Non-goals**.
 - **Acceptance Criteria** with IDs (`AC1`, `AC2`...), each tagged `proof: test | runtime | manual`.
@@ -91,13 +91,13 @@ Tickets are thin vertical slices, each independently shippable. Each has:
 
 ## Step 6 - Spec Review
 
-Before the user sees the spec, start the Reviewer in Plan Mode, in a fresh context, on the spec and its ticket list. The prompt is `Plan Mode. Review the spec .gsd/specs/<spec-slug>.md and its ticket breakdown.` It writes `.gsd/specs/<spec-slug>.review.md`.
+Before the user sees the spec, start the Reviewer in Plan Mode, in a fresh context, on the spec and its ticket list. The prompt is `Plan Mode. Review the draft spec .gsd/specs/<spec-slug>.draft.md and its ticket breakdown.` It writes `.gsd/specs/<spec-slug>.review.md`.
 
 - **Claude Code:** use the Agent tool with agent type Reviewer.
 - **Codex outside Orca:** tell the user to start a fresh Codex session with the reviewer's model and effort from the `coordinator` skill's model table and run `$reviewer-role Plan Mode. Review the spec .gsd/specs/<spec-slug>.md and its ticket breakdown.` Wait until the user says it finished and `.gsd/specs/<spec-slug>.review.md` exists. Never write the review yourself.
 - **Inside Orca** (`TERM_PROGRAM` is `Orca`, or `orca status --json` succeeds): start it in a pane below this one, with the same three commands, tool resolution, and model table as the `coordinator` skill's "Orca, stable commands" section; `<command>` is `reviewer` and `<Role>` is `Reviewer`. Wait for the pane to go idle, then end the session and close the pane as that section says.
 
-Revise the spec once from its findings. One review round, no loop. Keep any finding you disagree with and your reason, for the approval block.
+Revise the draft once from its findings. One review round, no loop. Keep any finding you disagree with and your reason, for the approval block.
 
 ## Step 7 - Approval Gate
 
@@ -115,9 +115,10 @@ Revise and present again until the user approves. Nothing is written to `backlog
 
 ## Step 8 - Write
 
-1. Create each ticket in `backlog/` per `backlog-protocol` (next IDs, `status: ready`, `spec:`, `depends:`, `risk-tier:`; the Description holds the ticket's slice of the spec). Convert a legacy item if Step 2 called for it.
-2. Add net-new patterns and discoveries to `.gsd/project-context.md`. Never delete what is there.
-3. Load the `roadmap-generator` skill and regenerate the roadmap. Run the Notion sync per `backlog-protocol` Section 7.
+1. Rename the approved draft to `.gsd/specs/<spec-slug>.md` before any ticket is written. If that path exists by then, stop and ask the user. Tickets' `spec:` names that path.
+2. Create each ticket in `backlog/` per `backlog-protocol` (next IDs, `status: ready`, `spec:`, `depends:`, `risk-tier:`; the Description holds the ticket's slice of the spec). Convert a legacy item if Step 2 called for it.
+3. Add net-new patterns and discoveries to `.gsd/project-context.md`. Never delete what is there.
+4. Load the `roadmap-generator` skill and regenerate the roadmap. Run the Notion sync per `backlog-protocol` Section 7.
 
 ## Step 9 - Finish
 

@@ -80,7 +80,7 @@ All state lives in a `.gsd/` folder in the project, excluded from git. Each feat
 ```
 .gsd/
   project-context.md        stack, conventions, commands, workflow options
-  specs/<spec-slug>.md      epic specs written by /spec, and their plan reviews (.review.md)
+  specs/<spec-slug>.md      epic specs written by /spec (drafts as .draft.md until approved), and their plan reviews (.review.md)
   <slug>/
     spec.md                 the ticket's spec, written from the epic spec
     plan.xml                the tasks
