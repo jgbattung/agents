@@ -41,6 +41,7 @@ size: {S|M|L}
 created: {YYYY-MM-DD}
 spec: {.gsd/specs/<spec-slug>.md}
 depends: [{ID}, {ID}]
+branch: {branch-name}
 risk-tier: {1|2|3}
 escaped-from: {feature-slug}
 ---
@@ -71,6 +72,7 @@ escaped-from: {feature-slug}
 | `created` | Yes | ISO date (YYYY-MM-DD) |
 | `spec` | No | Path of the epic spec under `.gsd/specs/` the ticket belongs to. |
 | `depends` | No | List of ticket IDs that must ship (or be merged) before this one. |
+| `branch` | No | The ticket's feature branch, written by the Architect when it plans the ticket (Ticket Planning Mode), never by `/spec`. Archiving keeps it. |
 | `risk-tier` | No | `1` (copy, config, docs, isolated UI), `2` (feature logic), `3` (database migrations, auth, money math, infrastructure). |
 | `escaped-from` | No | Slug of a shipped feature a bug escaped from. |
 
@@ -122,7 +124,7 @@ draft → ready → in-progress → done
 ## 6. Archiving a Completed Item
 
 1. Update the item's `status` field to `done` in the frontmatter.
-2. Move the file: `backlog/{ID}-{slug}.md` → `backlog/archive/{ID}-{slug}.md`.
+2. Move the file: `backlog/{ID}-{slug}.md` → `backlog/archive/{ID}-{slug}.md`. Every frontmatter field is kept, including `branch`.
 3. Trigger the roadmap-generator skill to update ROADMAP.md.
 
 ## 7. Notion Mirror
@@ -146,7 +148,7 @@ node "${CLAUDE_SKILL_DIR}/scripts/notion-sync/sync.ts" .
 Used by the Integrator, only when the project's Backlog workflow option is `on`, a PR was opened in the current run, and the spec's **Backlog ID** names an item. Never guess an item from the `backlog/` folder.
 
 1. Run the Setup Rule from the `state-machine` skill, so `backlog/` is the shared folder.
-2. Archive the item per Section 6 (set `status: done`, move it to `backlog/archive/`).
+2. Archive the item per Section 6 (set `status: done`, move it to `backlog/archive/`, keeping every frontmatter field).
 3. Load the `roadmap-generator` skill and regenerate `backlog/ROADMAP.md` and `backlog/ROADMAP.html`.
 4. Run the Notion sync per Section 7. A failure is a warning, never a blocker.
 
@@ -157,7 +159,8 @@ Used by the coordinator and by the Architect in Ticket Planning Mode, only when 
 - **Backlog ID:** read `backlog/{ID}-*.md` for the title, description, acceptance criteria, `spec`, `depends` and `risk-tier`.
 - **Spec required:** the item must have `spec:`. If it does not, tell the user to run `/spec {ID}` and stop.
 - **Next:** when asked for `next`, scan `backlog/*.md` (excluding ROADMAP files), keep items with `status: ready` and `spec:`, and pick the highest `priority` (P0 first), breaking ties by the lowest ID number. If nothing qualifies, say so and stop.
-- **Planning:** when the Architect plans the ticket, set its `status` to `in-progress` in its frontmatter, run the Notion sync per Section 7, and record the ID in the spec's **Backlog ID** field.
+- **Planning:** when the Architect plans the ticket, set its `status` to `in-progress` and write `branch: <the branch the ticket is planned on>` in its frontmatter, whether that branch was created or reused, run the Notion sync per Section 7, and record the ID in the spec's **Backlog ID** field.
+- **Dependency branch:** for each ID in `depends:`, read `backlog/{ID}-*.md`, else `backlog/archive/{ID}-*.md`, and take its `branch:`.
 
 ## 10. Converting a Legacy Item
 
