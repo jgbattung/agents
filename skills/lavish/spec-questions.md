@@ -9,9 +9,9 @@ The `spec` role reads this file only when the project's Visual alignment workflo
    - answer controls for every question (`input` playbook).
 3. Immediately after creating the `.lavish/` directory, exclude it from git without modifying `.gitignore`:
    ```bash
-   grep -qxF '.lavish/' .git/info/exclude 2>/dev/null || echo '.lavish/' >> .git/info/exclude
+   f="$(git rev-parse --git-path info/exclude)" && mkdir -p "$(dirname "$f")" && { grep -qxF '.lavish/' "$f" || echo '.lavish/' >> "$f"; } && git check-ignore -q .lavish/
    ```
-   `.lavish/` is local review state, same as `.gsd/`. Never stage or commit it.
+   `.lavish/` is local review state, same as `.gsd/`. Never stage or commit it. If the command fails, remove the `.lavish/` directory, build no artifact, and ask this round in chat (the fallback of step 7), so `.lavish/` never stays untracked.
 4. Open the session and run the foreground poll per the skill. The artifact MUST open in the user's system default browser, never an editor-integrated or simple browser: `lavish-axi` opens the default browser itself, so do not pass `--no-open` and do not set `LAVISH_AXI_NO_OPEN`. If the session URL comes back with status `ready` (auto-open failed), open the default browser explicitly with the returned URL - `start "" <url>` on Windows, `open <url>` on macOS, `xdg-open <url>` on Linux - and never through an IDE preview.
 5. Treat artifact feedback like a chat answer: apply a requested change, update the artifact, reply with `--agent-reply`, and poll again.
 6. When the user has answered every question, end the session (`npx -y lavish-axi end <html-file>`) and return the answers to the interview, which continues in chat.
