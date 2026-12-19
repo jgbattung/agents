@@ -266,7 +266,7 @@ To review someone else's PR, check out their branch and run `/reviewer <PR numbe
 | Runtime | Status | How roles run |
 |---|---|---|
 | **Claude Code** | Built | `/spec` in its own session. Every other role as a subagent of the coordinator's session. |
-| **Codex CLI** | Built | Each role in its own Orca pane. Outside Orca, `/spec`, the Architect, and single roles run by hand (`$spec`, `$architect`, `$builder-role`, and so on); the coordinated pipeline needs Orca. |
+| **Codex CLI** | Built | Each role in its own Orca pane. Outside Orca, `/spec`, the Architect, and single roles run by hand (`$spec`, `$architect`, `$builder-role`, and so on). Outside Orca, the `/spec` review runs by hand in a fresh session (`$reviewer-role Plan Mode.`). The coordinated pipeline needs Orca. |
 | **Orca ADE** | Built | Each role in its own pane of the ticket's tab, with one worktree per ticket. Each pane runs Claude Code or Codex. |
 
 The roles, the state files, and the scripts are the same in all of them. Only the coordinator's runtime section differs.
