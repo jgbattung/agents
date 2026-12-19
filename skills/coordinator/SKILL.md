@@ -107,7 +107,7 @@ A role started in Codex uses the model and effort in this table. Effort matches 
 
 | Role | Default tool | Claude model | Codex model | Effort |
 |---|---|---|---|---|
-| reviewer | `codex` | `opus` | `gpt-6.2-astra` | `medium` |
+| reviewer | `codex` | `opus` | `gpt-6.2-sol` | `high` |
 | architect, coordinator, qa | `claude` | `opus` | `gpt-6.2-astra` | `medium` |
 | builder, integrator | `claude` | `sonnet` | `gpt-6.2-sol` | `high` |
 
