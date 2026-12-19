@@ -17,8 +17,10 @@ import { parseArgs } from 'node:util';
 const SKIPPED_FOLDERS = new Set(['specs', 'peer-reviews', 'archive']);
 const STOP_TYPES = ['deviation', 'blocker', 'budget', 'remediation-approval', 'findings', 'ship-approval'];
 
-// The current form: a History line that contains `stop <type>`. `stop none` never matches.
+// The current form: a History line that contains `stop <type>`. An explicit `stop none` is
+// authoritative: the line records no stop, whatever legacy phrasing it also contains.
 const STOP_PATTERN = new RegExp(`\\bstop:?\\s+(${STOP_TYPES.join('|')})\\b`, 'i');
+const STOP_NONE_PATTERN = /\bstop:?\s+none\b/i;
 
 // Phrasings found in histories written before the current form.
 const LEGACY_STOPS = [
@@ -48,6 +50,7 @@ export function countReviewRounds(history) {
 export function stopTypeOf({ role, text }) {
   const current = text.match(STOP_PATTERN);
   if (current) return current[1].toLowerCase();
+  if (STOP_NONE_PATTERN.test(text)) return null;
   const legacy = LEGACY_STOPS.find((l) => (!l.role || l.role === role) && l.pattern.test(text));
   return legacy ? legacy.type : null;
 }
