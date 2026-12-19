@@ -99,6 +99,7 @@ Never stage or commit anything under `.gsd/`.
 stage: planning | plan-review | build | qa | gates | review | ship | done
 stop: none | deviation | blocker | budget | remediation-approval | findings | ship-approval
 runtimes: <empty, or role=tool pairs, e.g. qa=codex, reviewer=claude>
+ticket: <empty, or the backlog ID this feature implements>
 stop_detail: <empty, or the stop block (Section 9) on the lines below, up to ## Tasks>
 
 ## Tasks
@@ -116,6 +117,7 @@ Rules:
 - When the Architect appends a phase to the plan, it adds that phase's tasks to `## Tasks` unticked.
 - `stage` names the step that should run next, not the one that just finished.
 - Only the coordinator writes `runtimes:`, when the user asks for a tool for a role in this feature. It overrides `## Role runtimes` in `project-context.md` for that feature.
+- The Architect writes `ticket:` in Ticket Planning Mode when it first creates `status.md`: the resolved ID, also when it was asked for `next`. No other role edits it.
 
 ## 7. The Notes File
 

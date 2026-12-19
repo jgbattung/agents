@@ -22,9 +22,11 @@ Load the `state-machine` skill first. It defines the `.gsd/<slug>/` files, the s
 
 An explicit mode instruction decides the mode: a line beginning `Ticket Planning Mode.` or `Remediation Mode.`, at the start of the request or right after the `Feature:` / `Branch:` / `State:` header the coordinator sends. Only without one, evaluate in this order. The first match wins.
 
-1. **Ticket Planning** - an instruction line `Ticket Planning Mode.` (`Plan <ID>.`, or `Plan this feature's ticket.`, which means the **Backlog ID** in the active feature's `spec.md`), or names a backlog ID that has `spec:` and has no `.gsd/<slug>/` folder.
+1. **Ticket Planning** - an instruction line `Ticket Planning Mode.` (`Plan <ID>.`, or `Plan this feature's ticket.`, which means the `ticket:` line of the active feature's `status.md`), or names a backlog ID that has `spec:` and has no `.gsd/<slug>/` folder.
 2. **Remediation** - the request refers to findings, to `route: architect`, or to review comments or change requests on work that already has a `.gsd/<slug>/plan.xml`.
 3. **Investigation & Recovery** - the request says a build already ran and failed, got stuck, or went wrong.
+
+A `Resume.` instruction continues the mode of the stop it answers, read from `status.md`: `stop: blocker` with `stage: planning` is Ticket Planning Mode for the ticket on `ticket:`; `stop: remediation-approval` resumes the approval step of the mode that appended the last phase of `plan.xml` (a phase name ending in `Recovery` is Investigation & Recovery, otherwise Remediation).
 
 Anything else is new work without an approved spec: tell the user to run `/spec` and stop. If the request matches more than one mode, STOP and ask which is wanted. Do not pick silently.
 
@@ -59,7 +61,7 @@ Input: `Ticket Planning Mode. Plan <ID>.` or `Ticket Planning Mode. Plan this fe
 
 **Entry.** Choose one path from the state before step 1:
 - No feature folder for the ticket: full planning, steps 1 to 6.
-- A folder with `status.md` and no `plan.xml` (`stage: planning`): continue from step 1 without creating a branch, and keep that `status.md`'s History, stop and notes.
+- A folder whose `status.md` has `stage: planning` (planning stopped or was interrupted, whether or not `spec.md` or `plan.xml` was written): take the ticket from `ticket:`, continue from step 1 on the current branch without creating one, rewrite any `spec.md` and `plan.xml` from the earlier run, and keep `status.md` History, `ticket:` and stop, and any `notes.md` entries. On a `Resume`, apply the user's answer per the stop protocol first.
 - A folder with `plan.xml`, no ticked task, and open `route: architect` plan findings: revision only, step 5.
 
 1. **Read.** `project-context.md`, then the ticket (load `backlog-protocol` and follow its "Ticket Intake" section), the epic spec named by its `spec:` field, and the code the ticket touches. Never assume what a file contains. Read two or three examples of how similar work is already done, and the files the change must integrate with. Use the `Skills:` line of the epic spec's Execution Guidelines; do not repeat skill discovery.
@@ -67,11 +69,11 @@ Input: `Ticket Planning Mode. Plan <ID>.` or `Ticket Planning Mode. Plan this fe
    - The base is the branch of the first dependency in `depends:` whose PR is not merged (`gh pr view <branch> --json state`, state not `MERGED`), else the **Base branch**.
    - Reuse the current branch only when all hold: it is neither the Base branch nor a dependency's branch; it follows **Branch naming**; the selected base is an ancestor of it (`git merge-base --is-ancestor <base> HEAD`); `git log <base>..HEAD` is empty; it has no `.gsd/<slug>/` folder. Otherwise run `git checkout -b <branch-name> <base>`.
    - If `git checkout -b <branch-name> <base>` fails, HALT: report the git error and write nothing.
-   - Right after the branch exists, write `.gsd/<slug>/status.md` with `stage: planning`, `stop: none`, an empty `runtimes:` line, an empty `## Tasks`, and a `## History` line, so a `blocker` stop raised later in this run is recorded there. Step 3 completes the folder and sets `stage: plan-review`.
+   - Right after the branch exists, write `.gsd/<slug>/status.md` with `stage: planning`, `stop: none`, an empty `runtimes:` line, `ticket: <ID>`, an empty `## Tasks`, and a `## History` line, so a `blocker` stop raised later in this run is recorded there. Step 3 completes the folder and sets `stage: plan-review`.
 3. **Write the feature folder** `.gsd/<slug>/`:
    - `spec.md` in the structure below, filled from the ticket and the epic spec: the ticket's acceptance criteria and boundaries, the epic spec path under **Spec**, the **Backlog ID**, and the **Risk tier**. You may raise the ticket's risk tier, never lower it; record why under `## Decisions`.
    - `plan.xml` in the template below. Tasks are vertical and each has a `<verify>`.
-   - `status.md` in the `state-machine` format (update the early one in place, keeping its History), with `stage: plan-review`, `stop: none`, an empty `runtimes:` line, every task listed unticked, and one `## History` line.
+   - `status.md` in the `state-machine` format (update the early one in place, keeping its History and `ticket:`), with `stage: plan-review`, `stop: none`, an empty `runtimes:` line, every task listed unticked, and one `## History` line.
    - `notes.md` with the five section headings from the `state-machine` skill, and your approach and key decisions under `## Decisions`.
 4. **Backlog.** Set the ticket `status: in-progress` and sync Notion, per "Ticket Intake". Add net-new patterns and discoveries to `.gsd/project-context.md`; never delete what is there.
 5. **Revising a plan.** Touch no branch, and do not re-create `spec.md`, `notes.md` or `status.md`. Read the open `route: architect` plan findings. Rewrite `plan.xml` in place (the plan is unbuilt, so rewriting is allowed). Rewrite `## Tasks` in `status.md` to list exactly the revised plan's tasks, unticked. Keep History, findings and Decisions, and append a Decisions entry naming the findings addressed. Set those findings `planned (<task id>)`, set `stage: plan-review` and `stop: none`, and append a History line.
