@@ -178,10 +178,10 @@ function isInside(repo, target) {
  * per link: { dest, action: 'removed-stale' | 'would remove-stale' }.
  */
 export function removeStaleLinks({ repo = REPO_ROOT, provider = 'claude', root, targetRoot, scope, dryRun = false }) {
-  const folders = new Set(planLinks({ repo, provider, scope, root, targetRoot }).map((l) => path.dirname(l.dest)));
+  const folders = new Map(planLinks({ repo, provider, scope, root, targetRoot }).map((l) => [path.dirname(l.dest), l.base]));
   const results = [];
-  for (const folder of [...folders].sort()) {
-    if (!exists(folder) || isSymlink(folder)) continue;
+  for (const [folder, base] of [...folders].sort()) {
+    if (!exists(folder) || symlinkedParent(base, folder)) continue;
     for (const entry of fs.readdirSync(folder)) {
       const dest = path.join(folder, entry);
       if (!isSymlink(dest)) continue;
