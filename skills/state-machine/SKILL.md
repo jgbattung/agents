@@ -49,7 +49,9 @@ Never stage or commit anything under `.gsd/`.
 - **Active feature:** the folder whose name matches the slug of the current branch (`git branch --show-current`).
 - If no folder matches the current branch, do not pick another one. Say which folders exist and ask.
 - `.gsd/specs/` and `.gsd/peer-reviews/` are not feature folders.
-- Read and write only the active feature's folder and `project-context.md`. Other features' folders belong to other work.
+- Read and write only the active feature's folder and `project-context.md`. Other features' folders belong to other work. Two exceptions:
+  - **Shared epic specs.** `/spec` writes `specs/<spec-slug>.md`. The Reviewer in Plan Mode writes `specs/<spec-slug>.review.md`. The Architect in Ticket Planning Mode and the Reviewer in Plan Mode read the epic spec a ticket names in `spec:`. Any role may read the epic spec named under **Spec** in the active feature's `spec.md`.
+  - **Pre-feature planning.** The coordinator's ticket-planning start and the Architect in Ticket Planning Mode run before a feature folder exists. The Architect creates it, so the "no folder matches, ask" rule does not apply to them.
 
 ## 4. Project Context
 
@@ -85,7 +87,7 @@ Never stage or commit anything under `.gsd/`.
 `plan.xml` keeps the `<phase>` and `<task>` structure. Every task has an `id` (`<task id="2.1">`), a `<name>`, an `<action>`, and a `<verify>`.
 
 - Never write completion status into the plan. Progress lives in `status.md`.
-- Only the Architect edits the plan. Fixes are appended as a new phase, never by rewriting earlier phases.
+- Only the Architect edits the plan. Fixes are appended as a new phase, never by rewriting earlier phases. One exception: while no task is ticked, the Architect revises the unbuilt plan in place after plan review, and then rewrites `## Tasks` in `status.md` to match the revised plan.
 
 ## 6. The Status File
 
@@ -141,11 +143,11 @@ Every problem one role raises for another is a finding in `notes.md`:
 - where: <file>:<line>
 - proof: <failing test name, gate check name, or none>
 - catchable-by: lint | type | test | gates | none
-- status: open | planned (<task id>) | resolved (<commit hash>) | resolved (answered, no change) | accepted by user
+- status: open | planned (<task id>) | resolved (<commit hash>) | resolved (answered, no change) | resolved (plan revised) | accepted by user
 - detail: <what is wrong, expected versus actual>
 ```
 
-`planned` means the Architect has put the fix into an approved plan task; only `open` findings are routed. `<n>` is the next unused number in the file. A finding must be locatable from `where` without re-scanning the code. `catchable-by` names the cheapest deterministic check that would have caught the finding; it is required on Reviewer blocker and important findings and optional elsewhere.
+`planned` means the Architect has put the fix into an approved plan task; only `open` findings are routed. `resolved (plan revised)` is set by the Reviewer in Plan Mode on a `planned` plan finding the revised plan fixes. `<n>` is the next unused number in the file. A finding must be locatable from `where` without re-scanning the code. `catchable-by` names the cheapest deterministic check that would have caught the finding; it is required on Reviewer blocker and important findings and optional elsewhere.
 
 ### Routes
 
