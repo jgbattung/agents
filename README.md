@@ -8,7 +8,7 @@ The workflow is built on three rules:
 
 1. **Every role works in its own session.** No single context holds the whole feature.
 2. **Roles hand off through files, never through a summary.** The files in `.gsd/` are the shared source of truth.
-3. **You own the decisions.** You approve the plan, you rule on exceptions, and nothing leaves your machine until you approve it.
+3. **You own the decisions.** You approve the spec, you rule on exceptions, and nothing leaves your machine until you approve it.
 
 The repository can live at any path. It is installed into the tools that use it by a script (see **Setup**).
 
@@ -18,13 +18,13 @@ The repository can live at any path. It is installed into the tools that use it 
 
 | Role | Invoke | What it does | Edits |
 |---|---|---|---|
-| **Architect** | `/architect` | Researches the codebase, proposes an approach, and after you approve, writes the spec and the plan. Also plans every fix that needs a design decision. | `.gsd/` only |
+| **Spec** | `/spec` | Interviews you in rounds, researches the codebase, and writes one epic spec and a breakdown into tickets. A fresh-context Reviewer reviews it before you approve it once. Starts all new work, and sets the project up the first time. | `.gsd/` and `backlog/` |
+| **Architect** | `/architect` | Plans each ticket from the approved spec, with no questions to you (Ticket Planning Mode). Also plans fixes that change the spec, and investigates failed builds. | `.gsd/` only |
 | **Coordinator** | `/coordinator` | Runs the plan through the roles below and brings you in only at a stop. It routes; it never writes content or answers for you. | Status lines only |
 | **Builder** | run by the coordinator | Implements the plan's tasks, one atomic commit each. Builds only what was planned. | Source code |
 | **QA Engineer** | run by the coordinator | Writes the smallest set of tests that protects what the feature changed. Never edits source. | Tests only |
-| **Reviewer** | run by the coordinator, or `/reviewer` | Reviews the finished branch against its spec. Also reviews another developer's PR against its ticket. | Review files only |
+| **Reviewer** | run by the coordinator, or `/reviewer` | Reviews a spec and each ticket's plan before the build (Plan Mode), the finished branch against its spec, and another developer's PR against its ticket. | Review files only |
 | **Integrator** | run by the coordinator | Runs the gates, drafts the PR, and after you approve, pushes and opens it. | The PR draft only |
-| **PM** (optional) | `/pm` | Turns a PRD or rough idea into prioritized backlog items. Only for projects that use the local backlog. | `backlog/` |
 
 `/builder`, `/qa`, and `/integrator` also exist for running a single role by hand.
 
@@ -33,23 +33,27 @@ The repository can live at any path. It is installed into the tools that use it 
 ## How a Ticket Flows
 
 ```
-you ── ticket ──> Architect ── proposal ──> you approve          (gate 1)
-                      │
-                      └─ spec + plan
-                             │
+you ── idea, PRD, bug ──> /spec ── interview ──> Reviewer (Plan Mode) ──> you approve the spec     (gate 1)
+                                                                              │
+                                                              epic spec + tickets in backlog/
+                                                                              │
+/coordinator <ticket> ──> Architect (plans the ticket) ──> Reviewer (Plan Mode, the plan)
+                                                                              │
 Coordinator ──> Builder ──> QA ──> gates ──> Reviewer ──> Integrator ── PR draft ──> you approve   (gate 3)
                    ^                             │                                        │
                    └──── fixes, routed by rule ──┘                                   push + PR
 
-                    any role may stop on an exception ──> you decide                 (gate 2)
+                    a role may stop on an exception ──> you decide                           (gate 2)
 ```
+
+`/spec` runs once per feature or epic. Each ticket then runs through `/coordinator <ticket ID>`. A ticket or request without a spec gets "run `/spec`".
 
 ### The three gates
 
 | Gate | When | What you decide |
 |---|---|---|
-| **1. Plan approval** | Before anything is written | The approach, and the **Protected Behaviors**: the list of behaviors that must not break. That list is the test budget |
-| **2. Exceptions** | Only when something departs from what you approved | A build deviation or blocker, a change to the test budget, a remediation phase, a finding that came back after its fix |
+| **1. Spec approval** | Once per feature, before any ticket is written | The objectives, the acceptance criteria and how each is proved, the boundaries (Always, Ask, Never), the decisions made for later roles, the tickets with their risk tier and dependencies, and the **Protected Behaviors** of each ticket (the test budget) |
+| **2. Exceptions** | Only when something leaves what you approved | An Ask boundary, a build deviation or blocker, a fix that changes an acceptance criterion or an existing protected behavior, a listed behavior that cannot be tested, a finding still open after the third review, a finding that came back after its fix |
 | **3. Ship approval** | Before anything is pushed | The PR title and description, and the commits going out |
 
 Roles do not stop to report progress or to re-confirm approved work.
@@ -63,7 +67,7 @@ Every problem a role raises is a **finding** with a route. The first rule that m
 | `user` | AI attribution in commit history, or a finding that came back after its fix | You decide |
 | `qa` | The finding concerns test code only | QA Engineer |
 | `direct` | It names the exact location to change, changes no protected behavior, and a failing test or gate check already proves it | Builder, with no re-planning |
-| `architect` | Everything else | Architect plans a phase, you approve it, Builder builds it |
+| `architect` | Everything else | Architect plans a phase and Builder builds it. You approve the phase only when it would change an acceptance criterion, an existing protected behavior, or an Ask or Never boundary |
 
 When the spec's Protected Behaviors read `None - this work changes no behavior`, QA is skipped.
 
@@ -76,8 +80,9 @@ All state lives in a `.gsd/` folder in the project, excluded from git. Each feat
 ```
 .gsd/
   project-context.md        stack, conventions, commands, workflow options
+  specs/<spec-slug>.md      epic specs written by /spec, and their plan reviews (.review.md)
   <slug>/
-    spec.md                 what you approved
+    spec.md                 the ticket's spec, written from the epic spec
     plan.xml                the tasks
     status.md               where the pipeline is, and any open stop
     notes.md                decisions, deviations, findings, test ledger
@@ -96,9 +101,9 @@ Git records what changed. These files record only what git cannot: what was appr
 
 | Skill | Description |
 |---|---|
+| `spec` | The `/spec` role's definition. Invoked as `/spec` (`$spec` in Codex). |
 | `architect` | The Architect's definition. Invoked as `/architect`. |
 | `coordinator` | The coordinator's definition. Invoked as `/coordinator`. |
-| `pm` | The PM's definition. Invoked as `/pm`. |
 | `builder-role`, `qa-role`, `reviewer-role`, `integrator-role` | The Builder, QA Engineer, Reviewer, and Integrator definitions. The Claude agent of each role loads its skill; in Codex the coordinator runs it as `$builder-role` and so on. Not invoked directly in Claude (use `/builder`, `/qa`, `/reviewer`, `/integrator`). |
 
 ### Workflow
@@ -110,26 +115,27 @@ Git records what changed. These files record only what git cannot: what was appr
 | `testing-standards` | What earns a test, what never does, how strong a test must be, and how tests are pruned and judged. |
 | `review` | The code quality review the Reviewer applies. Also usable on demand. |
 | `git-standards` | Commit message format and the no-AI-attribution rule. |
+| `backlog-protocol`, `backlog-list`, `roadmap-generator` | The `backlog/` folder format, listing, and roadmap. Used when the Backlog option is on. |
 
 ### Per-project options
 
-The Architect asks about these once per project and records the answer under `## Workflow options` in `.gsd/project-context.md`. With an option off, no role reads the files it covers.
+`/spec` asks about these once per project and records the answer under `## Workflow options` in `.gsd/project-context.md`. With an option off, no role reads the files it covers.
 
 | Option | What it turns on |
 |---|---|
-| **Visual alignment** | For UI work, the Architect presents its proposal as a `lavish` review page instead of text. |
-| **Backlog** | The `/pm` role, the `backlog/` folder (`backlog-protocol`, `backlog-list`), `roadmap-generator`, and the Notion mirror. The Architect accepts a backlog ID or `next` as the ticket, and the Integrator closes the item when its PR opens. |
+| **Visual alignment** | For UI work, `/spec` asks look-and-feel questions as a `lavish` review page instead of in chat. |
+| **Backlog** | The `backlog/` folder, `roadmap-generator`, and the Notion mirror. `/spec` turns it on, because it writes tickets there. The coordinator accepts a ticket ID or `next`, and the Integrator closes the item when its PR opens. |
 
 ### On demand
 
 | Skill | Description |
 |---|---|
 | `impeccable` | Frontend design toolkit (`/impeccable <command>`). You invoke it; no role calls it. |
-| `copywriting`, `copy-editing` | Marketing and page copy. Selected per ticket by the Architect when the work involves copy. |
+| `copywriting`, `copy-editing` | Marketing and page copy. Selected by `/spec` when the work involves copy. |
 | `lavish` | Turns plans, comparisons, and reports into reviewable HTML pages. |
 | `back-prop` | Back-propagates reusable components from a deployed prototype into the canonical component library. |
 
-> To add a skill, create `skills/<name>/SKILL.md` with a `name` and a `description` in its frontmatter, then run the install script again. The Architect uses the description to decide relevance and records the skills it selects on the spec's `Skills:` line, so the Builder and QA Engineer load exactly those.
+> To add a skill, create `skills/<name>/SKILL.md` with a `name` and a `description` in its frontmatter, then run the install script again. `/spec` uses the description to decide relevance and records the skills it selects on the spec's `Skills:` line, so the Builder and QA Engineer load exactly those.
 
 ---
 
@@ -175,7 +181,7 @@ cd agents
 
 ### 4. Install
 
-The install script links each agent, skill, and command individually into the tool's folders, and links `AGENTS.md` as `~/.claude/CLAUDE.md`. It never overwrites anything: an existing path is reported and skipped.
+The install script links each agent, skill, and command individually into the tool's folders, and links `AGENTS.md` as `~/.claude/CLAUDE.md`. It never overwrites anything: an existing path is reported and skipped. It does remove a link in those folders that points into this repository at something that no longer exists, such as a deleted skill (`--dry-run` reports it as `would remove-stale`).
 
 A global install also merges `settings/claude.json` into `~/.claude/settings.json`. It adds each missing setting, creates the file if it does not exist, and never changes a value that is already there: a differing value is kept and reported as `differs`. A `settings.json` that is not valid JSON is left untouched and reported as skipped. The template includes `attribution` turned off, because the roles never add AI attribution to commits or PRs (Rule Zero of the `git-standards` skill) and the gates fail a branch that has any, so Claude Code's own default must not add it behind their back. To change a carried preference, edit `settings/claude.json`.
 
@@ -223,7 +229,7 @@ For sharing `.gsd/` between workspaces, see **Runtimes > Orca** below.
 1. `node scripts/install.mjs --dry-run` reports `0 would link` and every setting `already-set`. A setting reported as `differs` is not an error: the existing value was kept, so tell the user which one.
 2. After a Codex install, `node scripts/install.mjs --provider codex --dry-run` reports `0 would link`.
 3. `gh auth status` shows you are logged in.
-4. Start a new Claude Code session in any project and type `/`. You should see `/architect`, `/coordinator`, `/pm`, `/builder`, `/qa`, `/integrator`, and `/reviewer`. If they are missing, read what the dry run reports.
+4. Start a new Claude Code session in any project and type `/`. You should see `/spec`, `/architect`, `/coordinator`, `/builder`, `/qa`, `/integrator`, and `/reviewer`. If they are missing, read what the dry run reports.
 5. Inside Orca, the Orca status line shows in a Claude Code terminal.
 
 ### 8. What does not carry over
@@ -240,17 +246,16 @@ Out of scope for this repository, so expect to rebuild or skip them:
 ## Quick Start
 
 1. Complete **Setup**.
-2. In your project, start on a branch for the ticket, or on the base branch and let the Architect create one.
-3. Plan the ticket. The first run in a project also asks for the team's conventions, the test and lint commands, and the workflow options.
+2. In your project, start the spec. The first run in a project also asks for the team's conventions, the test and lint commands, and the workflow options.
    ```
-   /architect <ticket text, or a GitHub issue number or URL>
+   /spec <idea, PRD path, GitHub issue, bug, or backlog ID>
    ```
-4. Approve the proposal. The Architect writes the spec and plan to `.gsd/<slug>/`.
-5. In a fresh session on the same branch, run the pipeline (inside Orca, the Architect opens the coordinator for you, to its right):
+3. Answer the interview rounds, then approve the spec. `/spec` writes the epic spec to `.gsd/specs/` and the tickets to `backlog/`.
+4. Run the pipeline for the first ticket (inside Orca, `/spec` opens the coordinator for you, to its right):
    ```
-   /coordinator
+   /coordinator <ticket ID>
    ```
-6. Answer the stops as they come. The last one is the PR draft.
+5. Answer the stops as they come. The last one is the PR draft.
 
 To review someone else's PR, check out their branch and run `/reviewer <PR number> <acceptance criteria>`.
 
@@ -260,8 +265,8 @@ To review someone else's PR, check out their branch and run `/reviewer <PR numbe
 
 | Runtime | Status | How roles run |
 |---|---|---|
-| **Claude Code** | Built | The Architect in its own session. Every other role as a subagent of the coordinator's session. |
-| **Codex CLI** | Built | Each role in its own Orca pane. Outside Orca, the Architect, the PM, and single roles run by hand (`$architect`, `$pm`, `$builder-role`, and so on); the coordinated pipeline needs Orca. |
+| **Claude Code** | Built | `/spec` in its own session. Every other role as a subagent of the coordinator's session. |
+| **Codex CLI** | Built | Each role in its own Orca pane. Outside Orca, `/spec`, the Architect, and single roles run by hand (`$spec`, `$architect`, `$builder-role`, and so on); the coordinated pipeline needs Orca. |
 | **Orca ADE** | Built | Each role in its own pane of the ticket's tab, with one worktree per ticket. Each pane runs Claude Code or Codex. |
 
 The roles, the state files, and the scripts are the same in all of them. Only the coordinator's runtime section differs.
@@ -281,7 +286,7 @@ Each role can run in Claude Code or in Codex. The Reviewer defaults to Codex, an
 
 ### Orca
 
-**Share `.gsd/` between workspaces.** Every workspace of a repository must see the same `.gsd/`, so that `project-context.md` is shared and each feature folder survives its workspace. This is set up automatically: the first time a role (Architect, PM, or Reviewer in peer mode) runs in a repository, it runs `skills/state-machine/scripts/gsd-setup.mjs`. The script creates and git-excludes `.gsd/` in the primary checkout, creates an untracked `orca.yaml` there when none exists, and, inside a linked workspace, links the workspace's `.gsd` to the primary one. To set it up by hand, `orca.yaml` at the root of the primary checkout is:
+**Share `.gsd/` between workspaces.** Every workspace of a repository must see the same `.gsd/`, so that `project-context.md` is shared and each feature folder survives its workspace. This is set up automatically: the first time a role (`/spec`, the Architect, or the Reviewer in peer mode) runs in a repository, it runs `skills/state-machine/scripts/gsd-setup.mjs`. The script creates and git-excludes `.gsd/` in the primary checkout, creates an untracked `orca.yaml` there when none exists, and, inside a linked workspace, links the workspace's `.gsd` to the primary one. To set it up by hand, `orca.yaml` at the root of the primary checkout is:
 
 ```yaml
 worktree:
@@ -302,12 +307,37 @@ Known limits:
 
 Each new workspace then gets `.gsd` as a link to the primary checkout's folder (a junction on Windows). Removing a workspace leaves the primary folder intact.
 
-**Run a ticket.** Create a workspace for the ticket in Orca, open a Claude Code terminal in it, and run `/architect <ticket>`. After you approve the plan, the Architect opens the coordinator in a new pane to its right. The coordinator opens each role in a pane below itself and closes that pane when the role finishes. Each pane's Claude session is named after its role (Coordinator, Builder, QA, Reviewer, Integrator, Architect), which becomes its terminal title. Starting with `/coordinator <ticket>` and no plan tells you to run `/architect` instead. A stop marks the workspace unread with a comment, which fires a system notification.
+**Run a ticket.** Create a workspace for the feature in Orca, open a Claude Code terminal in it, and run `/spec <request>`. After you approve the spec, `/spec` opens the coordinator in a new pane to its right, with the first ticket. Each further ticket gets its own workspace and `/coordinator <ticket ID>`. The coordinator opens each role in a pane below itself and closes that pane when the role finishes. Each pane's Claude session is named after its role (Coordinator, Builder, QA, Reviewer, Integrator, Architect), which becomes its terminal title. Starting with `/coordinator <ticket>` for a ticket without a spec tells you to run `/spec` instead. A stop marks the workspace unread with a comment, which fires a system notification.
 
 **The Orca UI and the three gates.**
-- **Plan approval** happens in the Architect's pane.
+- **Spec approval** happens in the `/spec` pane.
 - **Before ship approval,** review the branch's diff in Orca and annotate the lines you want changed. A change you ask for there is unplanned work: send the annotations to the Architect, not to the Builder, so it is planned like any other fix. The coordinator also opens the PR draft (`.gsd/<slug>/pr.md`) as a tab in the workspace, where you can read it rendered or edit it before you answer. Then answer the ship-approval stop.
 - **After the build,** use Design Mode in Orca's browser to point at UI elements you want adjusted. Those adjustments are unplanned work too, and go to the Architect the same way.
+
+---
+
+## REVIEW.md
+
+A project can add a `REVIEW.md` at its repository root to steer the Reviewer in self mode. The Reviewer reads it when it exists and follows it. Useful contents:
+
+- what a failure means in this repository (what must never ship);
+- paths to skip, such as generated code;
+- a cap on nitpicks;
+- the evidence a finding needs: a `file:line` and a failing check where one exists.
+
+On its third self review of a feature, the Reviewer hands every still-open blocker or important finding to you instead of routing it, so a review loop has a ceiling.
+
+---
+
+## Ledger
+
+`skills/state-machine/scripts/ledger.mjs` turns a project's `.gsd/` histories into numbers: per feature, the review rounds, stops by type, findings by source, severity and `catchable-by` (the cheapest check that would have caught each Reviewer finding), and bugs that escaped from it (backlog items with `escaped-from:`). Run it from the project root:
+
+```bash
+node skills/state-machine/scripts/ledger.mjs [--gsd .gsd] [--backlog backlog] [--json]
+```
+
+Use it to see which stops you only ever answered with the recommended option, and which findings a lint rule or a test would have caught earlier.
 
 ---
 
@@ -316,5 +346,5 @@ Each new workspace then gets `.gsd` as a link to the primary checkout's folder (
 The scripts have tests. The role and skill files are verified by running a ticket through the pipeline.
 
 ```bash
-node --test scripts/install.test.mjs skills/gates/scripts/gates.test.mjs skills/state-machine/scripts/gsd-setup.test.mjs
+node --test "scripts/*.test.mjs" "skills/*/scripts/*.test.mjs"
 ```
