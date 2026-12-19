@@ -337,7 +337,7 @@ On its third self review of a feature, the Reviewer hands every still-open block
 node skills/state-machine/scripts/ledger.mjs [--gsd .gsd] [--backlog backlog] [--json]
 ```
 
-Use it to see which stops you only ever answered with the recommended option, and which findings a lint rule or a test would have caught earlier.
+Use it to see which stop types and how many review rounds each feature needed, and which findings a lint rule, type, test, or gates check would have caught earlier (`catchable-by`).
 
 ---
 
