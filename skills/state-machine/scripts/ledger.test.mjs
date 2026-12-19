@@ -67,6 +67,8 @@ test('stops are counted by type from the stop <type> form and the legacy phrasin
         // Lines that are not stops.
         '- 2026-12-02 reviewer: 2 important findings raised. Stage review, stop none.',
         '- 2026-12-19 builder: all 12 tasks built and committed; stop none.',
+        // An explicit stop none wins over legacy phrasing on the same line.
+        '- 2026-12-19 architect: phase previously awaiting approval. was approved; stop none',
         '- 2026-12-01 builder: tests awaiting approval of nothing in particular',
       ],
     },
