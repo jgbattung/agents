@@ -211,6 +211,22 @@ test('codex project install links the skills into the project and hides exactly 
   );
 });
 
+test('install leaves stale links alone in a target folder under a symlinked ancestor', () => {
+  const home = tempDir();
+  const project = tempDir();
+  const elsewhere = tempDir();
+  fs.mkdirSync(path.join(project, '.git', 'info'), { recursive: true });
+  fs.mkdirSync(path.join(elsewhere, 'skills'));
+  const staleTarget = path.join(REPO, 'skills', 'deleted-skill-fixture');
+  fs.symlinkSync(staleTarget, path.join(elsewhere, 'skills', 'deleted-skill-fixture'), 'dir');
+  fs.symlinkSync(elsewhere, path.join(project, '.agents'), 'dir');
+
+  runInstall(home, ['--provider', 'codex', '--project', project]);
+
+  assert.deepEqual(fs.readdirSync(path.join(elsewhere, 'skills')), ['deleted-skill-fixture']);
+  assert.equal(fs.readlinkSync(path.join(elsewhere, 'skills', 'deleted-skill-fixture')), staleTarget);
+});
+
 // A small settings template with a nested object, standing in for settings/claude.json.
 const TEMPLATE = {
   attribution: { commit: '', pr: '' },
