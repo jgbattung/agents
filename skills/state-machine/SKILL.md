@@ -50,6 +50,7 @@ Never stage or commit anything under `.gsd/`.
 - **Active feature:** the folder whose name matches the slug of the current branch (`git branch --show-current`).
 - If no folder matches the current branch, do not pick another one. Say which folders exist and ask.
 - `.gsd/specs/` and `.gsd/peer-reviews/` are not feature folders.
+- A feature `spec.md` written before Boundaries existed has `What NOT To Do` instead. Every role reads each of its entries as a **Never** boundary.
 - Read and write only the active feature's folder and `project-context.md`. Other features' folders belong to other work. Two exceptions:
   - **Shared epic specs.** `/spec` writes the draft `specs/<spec-slug>.draft.md` and renames it to `specs/<spec-slug>.md` on approval; only a file without `.draft` is approved, and tickets and the Architect never name a draft. The Reviewer in Plan Mode writes `specs/<spec-slug>.review.md`. The Architect in Ticket Planning Mode and the Reviewer in Plan Mode read the epic spec a ticket names in `spec:`. Any role may read the epic spec named under **Spec** in the active feature's `spec.md`.
   - **Pre-feature planning.** The coordinator's ticket-planning start and the Architect in Ticket Planning Mode run before a feature folder exists. The Architect creates it, so the "no folder matches, ask" rule does not apply to them.

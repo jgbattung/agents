@@ -29,7 +29,7 @@ If you cannot tell which applies, ask before doing anything.
 ### S1: Context
 
 1. Load the `state-machine`, `review`, and `testing-standards` skills.
-2. Find the active feature folder. Read `spec.md` (the **Requirements**, **Base Branch**, **Protected Behaviors**, and **Boundaries**), `notes.md`, and `status.md`. Read `REVIEW.md` at the repository root when it exists and follow it: what failure means in this repository, paths to skip, a cap on nitpicks, and file and line evidence.
+2. Find the active feature folder. Read `spec.md` (the **Requirements**, **Base Branch**, **Protected Behaviors**, and **Boundaries** (in an older spec, `What NOT To Do`, read as Never per `state-machine` Section 3)), `notes.md`, and `status.md`. Read `REVIEW.md` at the repository root when it exists and follow it: what failure means in this repository, paths to skip, a cap on nitpicks, and file and line evidence.
 3. Load each skill named on the `Skills:` line of the spec's **Execution Guidelines**. You enforce their rules.
 
 ### S2: Review
@@ -39,7 +39,7 @@ If you cannot tell which applies, ask before doing anything.
 2. Follow the `review` skill against that diff. The spec's Acceptance Criteria are the intent to validate against, so do not ask the clarifying questions in its Step 2.
 3. Also check:
    - **Completeness:** does the diff satisfy every Acceptance Criterion?
-   - **Scope:** does the diff do anything the spec's **Boundaries** (Never) forbid, or anything no plan task called for?
+   - **Scope:** does the diff do anything the spec's **Boundaries** (Never) (in an older spec, `What NOT To Do`, read as Never per `state-machine` Section 3) forbid, or anything no plan task called for?
    - **Skill compliance:** does it break a rule of a skill you loaded in S1?
 4. Do not re-check what the `gates` skill owns: test results, lint, and markers a script can find.
 
