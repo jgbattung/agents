@@ -67,7 +67,7 @@ Settle every open decision now, so no one asks the user again later.
 3. Lay out each round like the stop block in `state-machine`: numbered questions, each with its options and a **Recommended** answer with a one-line reason. The user replies by number or in their own words, in chat.
 4. Tell the user once, at the start: answering "agree" to every recommendation is allowed, but the spec is only as good as the answers.
 5. After each round, record the answers and add any questions they open. The interview ends when no question is open. Every answer lands in the spec.
-6. **UI look and feel:** when the Visual alignment option is `on` and a question is about UI look and feel, read `architect-alignment.md` in the `lavish` skill's folder and ask it as a Lavish visual review instead of in chat. If `lavish-axi` fails to launch, ask in chat. Never block on Lavish.
+6. **UI look and feel:** when the Visual alignment option is `on` and a question is about UI look and feel, read `spec-questions.md` in the `lavish` skill's folder and ask it as a Lavish visual review instead of in chat. If `lavish-axi` fails to launch, ask in chat. Never block on Lavish.
 
 ## Step 5 - Draft
 
