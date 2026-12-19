@@ -39,6 +39,10 @@ status: {draft|ready|in-progress|done}
 epic: {epic-slug}
 size: {S|M|L}
 created: {YYYY-MM-DD}
+spec: {.gsd/specs/<spec-slug>.md}
+depends: [{ID}, {ID}]
+risk-tier: {1|2|3}
+escaped-from: {feature-slug}
 ---
 
 ## Description
@@ -65,6 +69,12 @@ created: {YYYY-MM-DD}
 | `epic` | Yes | Kebab-case epic slug. E.g., `transaction-management`, `user-auth` |
 | `size` | No | Effort estimate: `S` (single session), `M` (one to a few sessions), `L` (multi-phase). Omit if not yet sized. |
 | `created` | Yes | ISO date (YYYY-MM-DD) |
+| `spec` | No | Path of the epic spec under `.gsd/specs/` the ticket belongs to. |
+| `depends` | No | List of ticket IDs that must ship (or be merged) before this one. |
+| `risk-tier` | No | `1` (copy, config, docs, isolated UI), `2` (feature logic), `3` (database migrations, auth, money math, infrastructure). |
+| `escaped-from` | No | Slug of a shipped feature a bug escaped from. |
+
+An item with `spec:` is a factory ticket, written by `/spec`. An item without it is a legacy item and is left alone until `/spec {ID}` converts it.
 
 ### File Naming Convention
 
@@ -95,8 +105,8 @@ draft → ready → in-progress → done
 
 | Transition | Who | When |
 |---|---|---|
-| `draft` → `ready` | PM Agent | Item is fully specified with AC, ready for development |
-| `ready` → `in-progress` | Architect Agent | Architect picks up the item and starts planning |
+| `draft` → `ready` | `/spec` | Item is fully specified with AC, ready for development |
+| `ready` → `in-progress` | Architect Agent | Architect plans the ticket in Ticket Planning Mode |
 | `in-progress` → `done` | Integrator Agent | PR is created/merged, work is complete |
 
 - Status changes are made by editing the YAML frontmatter `status` field in place.
@@ -140,10 +150,15 @@ Used by the Integrator, only when the project's Backlog workflow option is `on`,
 3. Load the `roadmap-generator` skill and regenerate `backlog/ROADMAP.md` and `backlog/ROADMAP.html`.
 4. Run the Notion sync per Section 7. A failure is a warning, never a blocker.
 
-## 9. Architect Intake
+## 9. Ticket Intake
 
-Used by the Architect, only when the project's Backlog workflow option is `on`.
+Used by the coordinator and by the Architect in Ticket Planning Mode, only when the project's Backlog workflow option is `on`.
 
-- **Next:** when asked for `next` (or "work on the next item", "what's next"), select the item by the PM's existing prioritization - do not derive a new ordering. Scan all `backlog/*.md` files (excluding ROADMAP files), keep those with `status: ready`, and pick the highest `priority` (P0 first), breaking ties by the lowest ID number. If nothing is `ready`, say the backlog has nothing ready to plan and stop.
-- **Backlog ID:** when the request names an ID (for example "work on MM-003"), read `backlog/{ID}-*.md` for the title, description, and acceptance criteria.
-- In both cases, set the item's `status` to `in-progress` in its frontmatter, run the Notion sync per Section 7, and record the ID in the spec's **Backlog ID** field.
+- **Backlog ID:** read `backlog/{ID}-*.md` for the title, description, acceptance criteria, `spec`, `depends` and `risk-tier`.
+- **Spec required:** the item must have `spec:`. If it does not, tell the user to run `/spec {ID}` and stop.
+- **Next:** when asked for `next`, scan `backlog/*.md` (excluding ROADMAP files), keep items with `status: ready` and `spec:`, and pick the highest `priority` (P0 first), breaking ties by the lowest ID number. If nothing qualifies, say so and stop.
+- **Planning:** when the Architect plans the ticket, set its `status` to `in-progress` in its frontmatter, run the Notion sync per Section 7, and record the ID in the spec's **Backlog ID** field.
+
+## 10. Converting a Legacy Item
+
+Used by `/spec {ID}` on an item without `spec:`. After the interview, the new tickets are created per Section 5. Then archive the old item per Section 6 with `status: done`, and add a line to its Notes: `Replaced by <IDs> (spec <path>)`.
