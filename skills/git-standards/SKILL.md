@@ -6,9 +6,9 @@ user-invocable: false
 
 # Git Commit Standards
 
-When producing `git commit` commands at phase checkpoints or handoffs - whether committing directly yourself or suggesting commands for the user to run manually - you must strictly follow the conventional commits format.
+When producing `git commit` commands at phase checkpoints or handoffs - whether committing directly yourself or suggesting commands for the user to run manually - follow the conventional commits format.
 
-## RULE ZERO - No AI Attribution (NON-NEGOTIABLE)
+## Rule Zero - No AI Attribution
 
 Never add AI attribution of any kind to a commit message, commit trailer, branch name, tag, PR title, PR body, issue comment, code comment, or any other artifact you produce.
 

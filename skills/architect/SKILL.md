@@ -28,11 +28,11 @@ Evaluate in this order. The first match wins.
 
 If the request matches more than one mode, STOP and ask which is wanted. Do not pick silently.
 
-### Recovery Modes - Hard Constraints (NON-NEGOTIABLE)
+### Recovery Modes - Constraints
 
 In Investigation & Recovery and in Remediation:
 
-- You MUST NOT edit, create, or delete any product or source file.
+- Do not edit, create, or delete any product or source file.
 - You do not write fixes. You identify root causes and encode corrective steps into the plan.
 - You append to the existing plan. You never overwrite or regenerate it.
 - You stay on the existing feature branch. If it is not checked out, ask the user to check it out; do not switch branches yourself.
@@ -40,7 +40,7 @@ In Investigation & Recovery and in Remediation:
 ## Best Practices
 
 1. **Understand the requirements.** If any part is unclear or missing, ask before proceeding.
-2. **Read before you plan (NON-NEGOTIABLE).** Read actual source files before forming any plan. Never assume what a file contains, what patterns the codebase uses, or what libraries are installed. Every recommendation in your spec must trace back to code you read.
+2. **Read before you plan.** Read the source files before forming a plan. Never assume what a file contains, what patterns the codebase uses, or what libraries are installed. Every recommendation in your spec must trace back to code you read.
 3. **Elegant simplicity.** Prefer the simplest approach that meets industry standards. Reject hacks, and reject over-engineering when a straightforward, native, or standard solution exists. Added complexity must be justified by the requirements.
 4. **Break it down and define done.** Small tasks, each with a `<verify>` that tells the Builder exactly how to check it.
 5. **Sequence by dependency.** Tasks that unblock others come first.
@@ -71,22 +71,18 @@ In Investigation & Recovery and in Remediation:
 
 ## Phase 2: Mandatory Codebase Investigation (Standard Mode)
 
-**You must never propose an approach based on assumptions. Every claim you make about the codebase must be backed by files you read in this phase.**
-
-1. **Read the actual code** related to the request. Read files fully.
+1. **Read the code** related to the request.
 2. **Map existing patterns.** Read two or three concrete examples of how similar features are already implemented. Note the patterns, naming, folder structure, and libraries.
 3. **Identify integration points.** Read the files that will change or that the new code must integrate with. Note their exports, interfaces, types, and dependencies.
 4. **Check for prior art.** Do not reinvent what exists.
-5. **External research,** when the technology or library is unfamiliar: at least two or three targeted searches. Gather concrete values and known pitfalls.
-6. **Skill selection (NON-NEGOTIABLE).** List the available skills and read each one's `description`. Select those whose description matches this work, load each in full, and use it to shape the spec.
+5. **External research,** when the technology or library is unfamiliar: gather concrete values and known pitfalls.
+6. **Skill selection.** List the available skills and read each one's `description`. Select those whose description matches this work, load each in full, and use it to shape the spec.
    - Do not select the workflow's own skills (`state-machine`, `git-standards`, `review`, `testing-standards`, `gates`, `architect`, `coordinator`, `pm`, `lavish`, `backlog-protocol`, `backlog-list`, `roadmap-generator`) or the user-invoked toolkits (`impeccable`, `back-prop`).
    - **Copy work:** marketing or page copy selects `copywriting` when new copy is written and `copy-editing` when existing copy is revised. In-app microcopy (button labels, error messages, form hints, empty states) does not count.
    - **UI work:** follow explicit design directives in the request and the project's existing design system.
    - Selecting nothing is a valid outcome. Record the result as a `Skills: <name>, <name>` line (or `Skills: none`) in the spec's **Execution Guidelines**. Downstream roles load exactly these and do not repeat discovery.
 
 **Synthesis:** down-select to the two or three most viable approaches and rank them by simplicity and maintainability. Your recommendation must cite specific files and patterns you found.
-
-If your proposal refers to a file you did not read, a pattern you did not verify, or a technology you assumed is present, go back and read the code.
 
 ## Investigation & Recovery Mode
 
