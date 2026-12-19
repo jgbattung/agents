@@ -22,6 +22,8 @@ Git already records what changed. These files record only what git cannot: what 
     notes.md                  decisions, deviations, findings, test ledger
     review.md                 the Reviewer's last self review
     pr.md                     the PR draft awaiting ship approval
+  specs/<spec-slug>.md        epic spec written by /spec, shared by every feature
+  specs/<spec-slug>.review.md the Reviewer's plan review of that epic spec
   peer-reviews/<slug>.md      Reviewer output for another developer's PR
 ```
 
@@ -46,6 +48,7 @@ Never stage or commit anything under `.gsd/`.
 - **Slug:** the kebab-case short description of the branch name. Branch `feature/add-net-worth-component` gives the slug `add-net-worth-component`.
 - **Active feature:** the folder whose name matches the slug of the current branch (`git branch --show-current`).
 - If no folder matches the current branch, do not pick another one. Say which folders exist and ask.
+- `.gsd/specs/` and `.gsd/peer-reviews/` are not feature folders.
 - Read and write only the active feature's folder and `project-context.md`. Other features' folders belong to other work.
 
 ## 4. Project Context
@@ -91,7 +94,7 @@ Never stage or commit anything under `.gsd/`.
 ```markdown
 # Status: <slug>
 
-stage: planning | build | qa | gates | review | ship | done
+stage: planning | plan-review | build | qa | gates | review | ship | done
 stop: none | deviation | blocker | budget | remediation-approval | findings | ship-approval
 runtimes: <empty, or role=tool pairs, e.g. qa=codex, reviewer=claude>
 stop_detail: <empty, or the stop block (Section 9) on the lines below, up to ## Tasks>
@@ -137,11 +140,12 @@ Every problem one role raises for another is a finding in `notes.md`:
 - route: direct | architect | qa | user | none
 - where: <file>:<line>
 - proof: <failing test name, gate check name, or none>
+- catchable-by: lint | type | test | gates | none
 - status: open | planned (<task id>) | resolved (<commit hash>) | resolved (answered, no change) | accepted by user
 - detail: <what is wrong, expected versus actual>
 ```
 
-`planned` means the Architect has put the fix into an approved plan task; only `open` findings are routed. `<n>` is the next unused number in the file. A finding must be locatable from `where` without re-scanning the code.
+`planned` means the Architect has put the fix into an approved plan task; only `open` findings are routed. `<n>` is the next unused number in the file. A finding must be locatable from `where` without re-scanning the code. `catchable-by` names the cheapest deterministic check that would have caught the finding; it is required on Reviewer blocker and important findings and optional elsewhere.
 
 ### Routes
 
@@ -168,7 +172,7 @@ A stop is the only time a role waits for the user. Each role's definition lists 
 To stop:
 
 1. Write `stop: <type>` in `status.md`, and the stop block below `stop_detail:`. The block must let the user decide without opening other files.
-2. Append the `## History` line.
+2. Append the `## History` line. It must contain `stop <type>` (for example `stop ship-approval`) so the ledger can count it.
 3. End your run with the stop block as your final message. Do not continue past the stop in the same run.
 
 The stop block is laid out for reading at a glance, never as a paragraph:
