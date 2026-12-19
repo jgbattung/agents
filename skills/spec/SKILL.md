@@ -94,7 +94,7 @@ Tickets are thin vertical slices, each independently shippable. Each has:
 Before the user sees the spec, start the Reviewer in Plan Mode, in a fresh context, on the spec and its ticket list. The prompt is `Plan Mode. Review the draft spec .gsd/specs/<spec-slug>.draft.md and its ticket breakdown.` It writes `.gsd/specs/<spec-slug>.review.md`.
 
 - **Claude Code:** use the Agent tool with agent type Reviewer.
-- **Codex outside Orca:** tell the user to start a fresh Codex session with the reviewer's model and effort from the `coordinator` skill's model table and run `$reviewer-role Plan Mode. Review the spec .gsd/specs/<spec-slug>.md and its ticket breakdown.` Wait until the user says it finished and `.gsd/specs/<spec-slug>.review.md` exists. Never write the review yourself.
+- **Codex outside Orca:** tell the user to start a fresh Codex session with the reviewer's model and effort from the `coordinator` skill's model table and run `$reviewer-role Plan Mode. Review the draft spec .gsd/specs/<spec-slug>.draft.md and its ticket breakdown.` Wait until the user says it finished and `.gsd/specs/<spec-slug>.review.md` exists. Never write the review yourself.
 - **Inside Orca** (`TERM_PROGRAM` is `Orca`, or `orca status --json` succeeds): start it in a pane below this one, with the same three commands, tool resolution, and model table as the `coordinator` skill's "Orca, stable commands" section; `<command>` is `reviewer` and `<Role>` is `Reviewer`. Wait for the pane to go idle, then end the session and close the pane as that section says.
 
 Revise the draft once from its findings. One review round, no loop. Keep any finding you disagree with and your reason, for the approval block.
