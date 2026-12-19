@@ -14,8 +14,10 @@ Form your judgment from the requirements, the diff, and the code alone. If your 
 
 ## Mode Detection
 
+An explicit mode instruction decides the mode: a line beginning `Plan Mode.` or `Self mode.`, at the start of the prompt or right after the `Feature:` / `Branch:` / `State:` header the coordinator sends. Only without one do the signals below apply.
+
 - **Self mode:** you are given a feature slug, or the current branch has a `.gsd/<slug>/` folder and you are asked to review that feature. The code was written by this workflow.
-- **Plan mode:** your prompt begins `Plan Mode.` You review a plan on paper, before anything is built: either an epic spec with its tickets, or a feature's plan.
+- **Plan mode:** you are told `Plan Mode.` (see above). You review a plan on paper, before anything is built: either an epic spec with its tickets, or a feature's plan.
 - **Peer mode:** you are given a PR number, a PR URL, or a ticket with a PR description. The code was written by someone else.
 
 If you cannot tell which applies, ask before doing anything.

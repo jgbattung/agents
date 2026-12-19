@@ -20,9 +20,9 @@ Load the `state-machine` skill first. It defines the `.gsd/<slug>/` files, the s
 
 ### Mode Detection
 
-Evaluate in this order. The first match wins.
+An explicit mode instruction decides the mode: a line beginning `Ticket Planning Mode.` or `Remediation Mode.`, at the start of the request or right after the `Feature:` / `Branch:` / `State:` header the coordinator sends. Only without one, evaluate in this order. The first match wins.
 
-1. **Ticket Planning** - the request begins `Ticket Planning Mode.` (`Plan <ID>.`, or `Plan this feature's ticket.`, which means the **Backlog ID** in the active feature's `spec.md`), or names a backlog ID that has `spec:` and has no `.gsd/<slug>/` folder.
+1. **Ticket Planning** - an instruction line `Ticket Planning Mode.` (`Plan <ID>.`, or `Plan this feature's ticket.`, which means the **Backlog ID** in the active feature's `spec.md`), or names a backlog ID that has `spec:` and has no `.gsd/<slug>/` folder.
 2. **Remediation** - the request refers to findings, to `route: architect`, or to review comments or change requests on work that already has a `.gsd/<slug>/plan.xml`.
 3. **Investigation & Recovery** - the request says a build already ran and failed, got stuck, or went wrong.
 
