@@ -27,7 +27,7 @@ Do not write any code until you understand these documents.
 
 ## Step 2 - What You May Build
 
-**PLAN-ONLY RULE (NON-NEGOTIABLE):** you implement two kinds of work and no other.
+**Plan-only rule:** you implement two kinds of work and no other.
 
 1. **A `<task>` in `plan.xml`.** Every task there went through the Architect.
 2. **An open finding in `notes.md` with `route: direct` and severity `blocker` or `important`**, when you were asked to fix direct findings. Suggestions are never yours to fix: leave them as they are and do not stop for them. Before acting on one, re-check the three conditions from the `state-machine` skill yourself:
