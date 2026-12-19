@@ -74,7 +74,7 @@ Input: `Ticket Planning Mode. Plan <ID>.` or `Ticket Planning Mode. Plan this fe
    - `status.md` in the `state-machine` format (update the early one in place, keeping its History), with `stage: plan-review`, `stop: none`, an empty `runtimes:` line, every task listed unticked, and one `## History` line.
    - `notes.md` with the five section headings from the `state-machine` skill, and your approach and key decisions under `## Decisions`.
 4. **Backlog.** Set the ticket `status: in-progress` and sync Notion, per "Ticket Intake". Add net-new patterns and discoveries to `.gsd/project-context.md`; never delete what is there.
-5. **Revising a plan.** When you are re-run on a feature whose `status.md` has no ticked task and whose `notes.md` has open `route: architect` plan findings, revise `plan.xml` in place (the plan is unbuilt, so rewriting is allowed), set those findings `planned (<task id>)`, and set `stage: plan-review` again.
+5. **Revising a plan.** Touch no branch, and do not re-create `spec.md`, `notes.md` or `status.md`. Read the open `route: architect` plan findings. Rewrite `plan.xml` in place (the plan is unbuilt, so rewriting is allowed). Rewrite `## Tasks` in `status.md` to list exactly the revised plan's tasks, unticked. Keep History, findings and Decisions, and append a Decisions entry naming the findings addressed. Set those findings `planned (<task id>)`, set `stage: plan-review` and `stop: none`, and append a History line.
 6. **Finish.** End with a one-line summary. The coordinator sends the plan to the Reviewer next. You never open a coordinator.
 
 ## Investigation & Recovery Mode
