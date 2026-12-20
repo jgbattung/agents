@@ -141,6 +141,7 @@ function runInstall(home, args) {
     encoding: 'utf8',
   });
   assert.equal(result.status, 0, result.stderr);
+  return result.stdout;
 }
 
 test('codex global install links every skill and AGENTS.md, and nothing else', () => {
@@ -177,6 +178,56 @@ test('codex project install links the skills into the project and hides exactly 
     fs.readFileSync(path.join(project, '.git', 'info', 'exclude'), 'utf8'),
     `.gsd/\n${REPO_SKILLS.map((name) => `/.agents/skills/${name}`).join('\n')}\n`,
   );
+});
+
+// A project whose skills folder already holds a link to a skill deleted from the
+// repository, and a link to a missing path outside the repository.
+function projectWithStaleLink() {
+  const project = tempDir();
+  const skills = path.join(project, '.agents', 'skills');
+  fs.mkdirSync(path.join(project, '.git', 'info'), { recursive: true });
+  fs.mkdirSync(skills, { recursive: true });
+  fs.symlinkSync(path.join(REPO, 'skills', 'deleted-skill-fixture'), path.join(skills, 'deleted-skill-fixture'), 'dir');
+  fs.symlinkSync(path.join(tempDir(), 'gone'), path.join(skills, 'other'), 'dir');
+  return { project, skills, stale: path.join(skills, 'deleted-skill-fixture') };
+}
+
+const staleLines = (stdout) => stdout.split('\n').filter((line) => /remove(d)?-stale /.test(line));
+
+test('install removes a link into the repository whose target no longer exists, and keeps live links and links elsewhere', () => {
+  const { project, skills, stale } = projectWithStaleLink();
+
+  const stdout = runInstall(tempDir(), ['--provider', 'codex', '--project', project]);
+
+  assert.deepEqual(fs.readdirSync(skills).sort(), [...REPO_SKILLS, 'other'].sort());
+  assert.deepEqual(staleLines(stdout), [`removed-stale  ${stale}`]);
+  assert.match(stdout, /, 1 stale removed\n/);
+});
+
+test('an install dry run reports a stale link into the repository without removing it', () => {
+  const { project, skills, stale } = projectWithStaleLink();
+
+  const stdout = runInstall(tempDir(), ['--provider', 'codex', '--project', project, '--dry-run']);
+
+  assert.deepEqual(fs.readdirSync(skills).sort(), ['deleted-skill-fixture', 'other']);
+  assert.deepEqual(staleLines(stdout), [`would remove-stale ${stale}`]);
+  assert.match(stdout, /, 1 stale would be removed\n/);
+});
+
+test('install leaves stale links alone in a target folder under a symlinked ancestor', () => {
+  const home = tempDir();
+  const project = tempDir();
+  const elsewhere = tempDir();
+  fs.mkdirSync(path.join(project, '.git', 'info'), { recursive: true });
+  fs.mkdirSync(path.join(elsewhere, 'skills'));
+  const staleTarget = path.join(REPO, 'skills', 'deleted-skill-fixture');
+  fs.symlinkSync(staleTarget, path.join(elsewhere, 'skills', 'deleted-skill-fixture'), 'dir');
+  fs.symlinkSync(elsewhere, path.join(project, '.agents'), 'dir');
+
+  runInstall(home, ['--provider', 'codex', '--project', project]);
+
+  assert.deepEqual(fs.readdirSync(path.join(elsewhere, 'skills')), ['deleted-skill-fixture']);
+  assert.equal(fs.readlinkSync(path.join(elsewhere, 'skills', 'deleted-skill-fixture')), staleTarget);
 });
 
 // A small settings template with a nested object, standing in for settings/claude.json.

@@ -32,17 +32,14 @@ Build the ledger before writing any test.
 
 For each Protected Behavior: the behavior in one sentence, its reason (AC / Contract / Regression / Setup), the level you will test it at, the test file, whether you extend an existing test or add one, and its **failure statement** - the specific change to the product's behavior that would make the test fail, and the assertion that would catch it. Search for an existing test that already protects the behavior before proposing a new one.
 
-**The budget was approved with the plan. Do not ask for it to be approved again.** If the ledger tests exactly the listed behaviors, proceed to Phase 3 without stopping.
-
-You stop for the user, with `stop: budget`, only when you want to depart from the budget:
+**The budget was approved with the plan. Do not ask for it to be approved again.** You may depart from the budget in two ways without stopping, when the departure follows the `testing-standards` skill. Record each in the ledger with its reason and the rule that allowed it:
 
 | Departure | Example |
 |---|---|
 | **Add** a behavior that is not on the list | The build introduced a contract the spec did not foresee |
 | **Prune** an existing test | The change made a test obsolete or redundant under Section 6 of the testing-standards skill |
-| **Leave a listed behavior untested** | You cannot write a credible failure statement for it, or it can only be checked by hand |
 
-In `stop_detail`, list each departure with its reason and your recommendation. One stop covers every departure you have found. On the user's answer, apply it and continue.
+You stop for the user, with `stop: budget`, only to **leave a listed behavior untested**: you cannot write a credible failure statement for it, or it can only be checked by hand. In `stop_detail`, list each such behavior with its reason and your recommendation. One stop covers every one you have found. On the user's answer, apply it and continue.
 
 A ledger with nothing to write is a valid outcome when every listed behavior is already protected by an existing test. Record that in the ledger, run the existing suite, and continue from Phase 4.
 
@@ -53,7 +50,7 @@ A ledger with nothing to write is a valid outcome when every listed behavior is 
 1. Find an existing test file for a sibling component or module of similar complexity. Read it fully.
 2. Adopt the codebase's conventions for imports, mocking, element selection, assertion style, and file location.
 3. The template governs style, not substance. If it shows a practice the testing-standards skill forbids (mocking the product's own modules, call-only assertions, snapshot dumps, skip guards), do not copy it. Record it as a `suggestion` finding.
-4. Write exactly the tests in the ledger, to the testing-standards skill, and apply the approved prunes. If writing a test reveals another behavior that must be protected, that is an **Add** departure: finish the tests you can, then raise it.
+4. Write exactly the tests in the ledger, to the testing-standards skill, and apply the prunes in the ledger. If writing a test reveals another behavior that must be protected, that is an **Add** departure: write its test and record it in the ledger.
 5. Run the suite with the test command. Read the full output. Do not infer pass or fail from partial output.
 
 ## Phase 4: Self-Healing
@@ -66,7 +63,7 @@ Categorize each failure. Categories A and C you fix yourself, two attempts at mo
 
 Constraints:
 
-- Never delete a test to make the suite pass. The only permitted deletions are prunes the user approved through a `budget` stop, and prunes that resolve a `[Test Quality]` finding in Re-Verification Mode, each under Section 6 of the testing-standards skill.
+- Never delete a test to make the suite pass. The only permitted deletions are prunes that follow Section 6 of the testing-standards skill, recorded in the ledger, and prunes that resolve a `[Test Quality]` finding in Re-Verification Mode of the testing-standards skill.
 - Never weaken, skip, or rewrite a test's expectation to hide a Category B bug.
 
 ### Raising Findings
@@ -100,11 +97,22 @@ The tests already exist. Your job is to prove a change worked, not to start over
    - A skip this branch introduced: remove the skip or guard and provide what the test needs (Section 5 of the skill).
    - A missing test: write it.
    - If you judge a finding wrong, leave the test as it is, append your reason to the finding's `detail`, and set its `status` to `resolved (answered, no change)`. If the Reviewer raises it again, it goes to the user.
-   - If resolving a finding needs a departure from the budget, raise the `budget` stop as in Phase 2.
+   - If resolving a finding means leaving a listed behavior untested, raise the `budget` stop as in Phase 2. An Add or a Prune is applied and recorded, not stopped for.
 6. **Heal and record.** Handle failures as in Phase 4. Update the affected `## Test Ledger` entries in place, set each finding you resolved to `resolved (<commit hash>)`, and finish with Phase 5 steps 3 to 5.
 
 Do not rewrite or duplicate tests that have no finding against them.
 
+## Excuses
+
+| Excuse | Rebuttal |
+|---|---|
+| "It is too simple to test" | If it is on the Protected Behaviors list, a break must fail a test. Write it. |
+| "The mock makes it pass" | A test that passes with the behavior broken protects nothing. Fix the failure statement. |
+| "I will skip it, the tool is missing" | Provide the tool through setup, or leave the test failing. Never skip. |
+| "The snapshot covers it" | A snapshot dump asserts nothing specific. Assert the behavior. |
+| "This source fix is one line" | Source is read-only for you. Raise a finding. |
+| "The test is wrong, I will change the expectation" | Only if the plan changed the behavior. Otherwise it is a Category B bug. |
+
 ## Stops
 
-You may stop for the user in exactly one case: `budget`, as defined in Phase 2. A Category C failure you cannot provide for is a `blocker` finding, not a stop.
+You may stop for the user in exactly one case: `budget`, to leave a listed behavior untested, as defined in Phase 2. A Category C failure you cannot provide for is a `blocker` finding, not a stop.

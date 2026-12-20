@@ -15,7 +15,7 @@ Load the `state-machine` skill first. It defines the `.gsd/<slug>/` files, how t
 ## Step 1 - Load the Work
 
 1. Find the active feature folder `.gsd/<slug>/` for the current branch.
-2. Read `spec.md`. Pay attention to **Project Context & Tech Stack**, **What NOT To Do**, and **Execution Guidelines**.
+2. Read `spec.md`. Pay attention to **Project Context & Tech Stack**, **Boundaries**, and **Execution Guidelines**.
 3. Read `plan.xml` and `status.md`. The unticked tasks in `status.md` are your work, in plan order.
 4. Read `notes.md`. Note every open finding and anything in `## Deviations` from an earlier run.
 5. **Skills:** find the `Skills:` line in the spec's **Execution Guidelines**. Load each named skill in full before writing code, and load no others.
@@ -65,6 +65,17 @@ A deviation is any place where what you built differs from the task's `<action>`
 
 - **You can resolve it inside the task** (a renamed file, a different but equivalent API, an extra import): do so, and record it in `## Deviations` of `notes.md` with the task ID, what differed, and why. Keep going.
 - **It changes the design, the scope, another task, or a protected behavior:** do not decide alone. Stop with `stop: deviation`.
+
+## Excuses
+
+| Excuse | Rebuttal |
+|---|---|
+| "This small extra change is harmless" | Unplanned work, however small, goes to the Architect. Do not build it. |
+| "The test is wrong, I will adjust it" | QA's tests are read-only. Raise a `route: qa` finding if the plan changes the behavior. |
+| "Verify passed earlier, so I will skip running it" | Run `<verify>` after the change you are committing. |
+| "I will leave a TODO" | A TODO is a debug leftover. Finish the task or stop with a blocker. |
+| "A Boundary is in my way, so I will work around it" | Never and Ask items are not yours to cross. Stop with `deviation`. |
+| "I will bundle this fix into the same commit" | One task, one commit. |
 
 ## Step 5 - Stops
 

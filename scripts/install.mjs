@@ -164,6 +164,36 @@ export function install({ repo = REPO_ROOT, provider = 'claude', root, targetRoo
   return results;
 }
 
+/** True when `target` is `repo` or a path inside it (case-insensitive on Windows). */
+function isInside(repo, target) {
+  const norm = (p) => (process.platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p));
+  const rel = path.relative(norm(repo), norm(target));
+  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+}
+
+/**
+ * Finds, in each folder the install links into, a link that points into this
+ * repository at a path that no longer exists (for example a deleted skill).
+ * Live links and links to other locations are never touched. Returns one result
+ * per link: { dest, action: 'removed-stale' | 'would remove-stale' }.
+ */
+export function removeStaleLinks({ repo = REPO_ROOT, provider = 'claude', root, targetRoot, scope, dryRun = false }) {
+  const folders = new Map(planLinks({ repo, provider, scope, root, targetRoot }).map((l) => [path.dirname(l.dest), l.base]));
+  const results = [];
+  for (const [folder, base] of [...folders].sort()) {
+    if (!exists(folder) || symlinkedParent(base, folder)) continue;
+    for (const entry of fs.readdirSync(folder)) {
+      const dest = path.join(folder, entry);
+      if (!isSymlink(dest)) continue;
+      const target = path.resolve(folder, fs.readlinkSync(dest).replace(/^\\\\\?\\/, ''));
+      if (!isInside(repo, target) || fs.existsSync(target)) continue;
+      if (!dryRun) fs.rmSync(dest, { force: true });
+      results.push({ dest, action: dryRun ? 'would remove-stale' : 'removed-stale' });
+    }
+  }
+  return results;
+}
+
 const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 function deepEqual(a, b) {
@@ -256,6 +286,7 @@ function main() {
   const root = values.project ? path.resolve(values.project) : os.homedir();
 
   const results = install({ provider, root, scope, dryRun: values['dry-run'] });
+  const stale = removeStaleLinks({ provider, root, scope, dryRun: values['dry-run'] });
   if (scope === 'project' && !values['dry-run']) {
     const ours = results.filter((r) => r.action === 'linked' || r.action === 'already-linked').map((r) => r.dest);
     const excluded = excludeFromGit(root, ours);
@@ -265,10 +296,12 @@ function main() {
     const note = r.reason ? ` (${r.reason})` : '';
     process.stdout.write(`${r.action.padEnd(14)} ${r.dest}${note}\n`);
   }
+  for (const r of stale) process.stdout.write(`${r.action.padEnd(14)} ${r.dest}\n`);
   const count = (action) => results.filter((r) => r.action === action).length;
   process.stdout.write(
     `\n${count('linked')} linked, ${count('would-link')} would link, ` +
-      `${count('already-linked')} already linked, ${count('skipped')} skipped\n`,
+      `${count('already-linked')} already linked, ${count('skipped')} skipped, ` +
+      `${stale.length} stale ${values['dry-run'] ? 'would be removed' : 'removed'}\n`,
   );
 
   if (scope === 'global' && provider === 'claude') {

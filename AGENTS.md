@@ -75,23 +75,23 @@ what is done, and each role must form its judgment from the files and the code a
 **Planning and build work is routed to the roles, not hand-rolled inline.**
 
 - The entry points differ by tool:
-  - Claude Code, slash commands. `/architect`, `/pm`, `/coordinator` load that role into
+  - Claude Code, slash commands. `/spec`, `/architect`, `/coordinator` load that role into
     the main conversation (interactive; the role can ask the user questions directly).
     `/builder`, `/qa`, `/integrator`, `/reviewer` spawn that role as a subagent via the
     `Agent` tool, for running a single role by hand.
-  - Codex, skills. `$architect`, `$pm`, `$coordinator` load that role into the session.
+  - Codex, skills. `$spec`, `$architect`, `$coordinator` load that role into the session.
     `$builder-role`, `$qa-role`, `$integrator-role`, `$reviewer-role` run that role in the
     session, for running a single role by hand (start a fresh session for it).
 - When a request is about **planning a feature, researching an approach, or producing a
-  spec or plan**, route it to the **Architect** rather than planning inline. Do not
-  hand-roll a plan when the Architect exists.
+  spec or plan**, route it to **`/spec`** (`$spec` in Codex) rather than planning inline.
+  Do not hand-roll a plan when `/spec` exists. The **Architect** plans each ticket from
+  the approved spec, plans remediation, and investigates failed builds.
 - When a request is about **building, testing, reviewing, or shipping planned work**, run
   it through the **coordinator**, which starts the **Builder**, **QAEngineer**,
   **Reviewer**, and **Integrator** in order and brings the user in only at a stop.
-- Other routing: **PM** (backlog and PRDs, for projects with the Backlog option on) and
-  **Reviewer** in peer mode (reviewing someone else's PR).
+- Other routing: **Reviewer** in peer mode (reviewing someone else's PR).
 - A change that is not in the plan is unplanned work, however small. It goes to the
-  Architect, or it is a finding with a route. No role builds it ad hoc.
+  `/spec` or the Architect, or it is a finding with a route. No role builds it ad hoc.
 - A role waits for the user only through a stop defined in its own definition. Never
   answer a stop on the user's behalf, and never push or open a PR before ship approval.
 - Every role drives its work through the `.gsd/` state files. If a planning or build

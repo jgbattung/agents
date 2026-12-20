@@ -55,6 +55,6 @@ The user or agent may request filtered views:
 
 ## Edge Cases
 
-- If `backlog/` does not exist, report: *"No backlog folder found in this project. Use the PM Agent to initialize one."*
-- If `backlog/` exists but has no `.md` files, report: *"Backlog is empty. Use the PM Agent to create items from a PRD or rough idea."*
+- If `backlog/` does not exist, report: *"No backlog folder found in this project. Run `/spec` to create one."*
+- If `backlog/` exists but has no `.md` files, report: *"Backlog is empty. Run `/spec` to create items from a PRD or rough idea."*
 - Files without valid YAML frontmatter should be skipped with a warning.

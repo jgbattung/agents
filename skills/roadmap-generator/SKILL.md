@@ -10,7 +10,7 @@ Generates a `ROADMAP.md` (and optionally `ROADMAP.html`) in the `backlog/` folde
 
 ## When to Run
 
-- After the PM Agent creates or updates backlog items
+- After `/spec` creates or updates backlog items
 - After the Integrator archives a completed item
 - When the user explicitly requests a roadmap refresh
 

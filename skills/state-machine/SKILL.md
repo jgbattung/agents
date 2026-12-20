@@ -22,6 +22,9 @@ Git already records what changed. These files record only what git cannot: what 
     notes.md                  decisions, deviations, findings, test ledger
     review.md                 the Reviewer's last self review
     pr.md                     the PR draft awaiting ship approval
+  specs/<spec-slug>.md        epic spec written by /spec, shared by every feature
+  specs/<spec-slug>.draft.md  the epic spec while it awaits approval
+  specs/<spec-slug>.review.md the Reviewer's plan review of that epic spec
   peer-reviews/<slug>.md      Reviewer output for another developer's PR
 ```
 
@@ -46,7 +49,11 @@ Never stage or commit anything under `.gsd/`.
 - **Slug:** the kebab-case short description of the branch name. Branch `feature/add-net-worth-component` gives the slug `add-net-worth-component`.
 - **Active feature:** the folder whose name matches the slug of the current branch (`git branch --show-current`).
 - If no folder matches the current branch, do not pick another one. Say which folders exist and ask.
-- Read and write only the active feature's folder and `project-context.md`. Other features' folders belong to other work.
+- `.gsd/specs/` and `.gsd/peer-reviews/` are not feature folders.
+- A feature `spec.md` written before Boundaries existed has `What NOT To Do` instead. Every role reads each of its entries as a **Never** boundary.
+- Read and write only the active feature's folder and `project-context.md`. Other features' folders belong to other work. Two exceptions:
+  - **Shared epic specs.** `/spec` writes the draft `specs/<spec-slug>.draft.md` and renames it to `specs/<spec-slug>.md` on approval; only a file without `.draft` is approved, and tickets and the Architect never name a draft. The Reviewer in Plan Mode writes `specs/<spec-slug>.review.md`. The Architect in Ticket Planning Mode and the Reviewer in Plan Mode read the epic spec a ticket names in `spec:`. Any role may read the epic spec named under **Spec** in the active feature's `spec.md`.
+  - **Pre-feature planning.** The coordinator's ticket-planning start and the Architect in Ticket Planning Mode run before a feature folder exists. The Architect creates it, so the "no folder matches, ask" rule does not apply to them.
 
 ## 4. Project Context
 
@@ -66,7 +73,7 @@ Never stage or commit anything under `.gsd/`.
     ```markdown
     ## Workflow options
     - Visual alignment (Lavish): on | off
-    - Backlog (PM, backlog folder, roadmap, Notion): on | off
+    - Backlog (/spec tickets, backlog folder, roadmap, Notion): on | off
     ```
     When an option is `off` or the section is missing, do not read the skills or files that option covers.
   - `## Role runtimes` (optional) - which tool runs each role by default, `claude` or `codex`, one line per role key (`architect`, `coordinator`, `builder`, `qa`, `reviewer`, `integrator`):
@@ -82,7 +89,7 @@ Never stage or commit anything under `.gsd/`.
 `plan.xml` keeps the `<phase>` and `<task>` structure. Every task has an `id` (`<task id="2.1">`), a `<name>`, an `<action>`, and a `<verify>`.
 
 - Never write completion status into the plan. Progress lives in `status.md`.
-- Only the Architect edits the plan. Fixes are appended as a new phase, never by rewriting earlier phases.
+- Only the Architect edits the plan. Fixes are appended as a new phase, never by rewriting earlier phases. One exception: while no task is ticked, the Architect revises the unbuilt plan in place after plan review, and then rewrites `## Tasks` in `status.md` to match the revised plan.
 
 ## 6. The Status File
 
@@ -91,9 +98,10 @@ Never stage or commit anything under `.gsd/`.
 ```markdown
 # Status: <slug>
 
-stage: planning | build | qa | gates | review | ship | done
+stage: planning | plan-review | build | qa | gates | review | ship | done
 stop: none | deviation | blocker | budget | remediation-approval | findings | ship-approval
 runtimes: <empty, or role=tool pairs, e.g. qa=codex, reviewer=claude>
+ticket: <empty, or the backlog ID this feature implements>
 stop_detail: <empty, or the stop block (Section 9) on the lines below, up to ## Tasks>
 
 ## Tasks
@@ -111,6 +119,7 @@ Rules:
 - When the Architect appends a phase to the plan, it adds that phase's tasks to `## Tasks` unticked.
 - `stage` names the step that should run next, not the one that just finished.
 - Only the coordinator writes `runtimes:`, when the user asks for a tool for a role in this feature. It overrides `## Role runtimes` in `project-context.md` for that feature.
+- The Architect writes `ticket:` in Ticket Planning Mode when it first creates `status.md`: the resolved ID, also when it was asked for `next`. No other role edits it.
 
 ## 7. The Notes File
 
@@ -137,11 +146,12 @@ Every problem one role raises for another is a finding in `notes.md`:
 - route: direct | architect | qa | user | none
 - where: <file>:<line>
 - proof: <failing test name, gate check name, or none>
-- status: open | planned (<task id>) | resolved (<commit hash>) | resolved (answered, no change) | accepted by user
+- catchable-by: lint | type | test | gates | none
+- status: open | planned (<task id>) | resolved (<commit hash>) | resolved (answered, no change) | resolved (plan revised) | accepted by user
 - detail: <what is wrong, expected versus actual>
 ```
 
-`planned` means the Architect has put the fix into an approved plan task; only `open` findings are routed. `<n>` is the next unused number in the file. A finding must be locatable from `where` without re-scanning the code.
+`planned` means the Architect has put the fix into an approved plan task; only `open` findings are routed. `resolved (plan revised)` is set by the Reviewer in Plan Mode on a `planned` plan finding the revised plan fixes. `<n>` is the next unused number in the file. A finding must be locatable from `where` without re-scanning the code. `catchable-by` names the cheapest deterministic check that would have caught the finding; it is required on Reviewer blocker and important findings and optional elsewhere.
 
 ### Routes
 
@@ -168,7 +178,7 @@ A stop is the only time a role waits for the user. Each role's definition lists 
 To stop:
 
 1. Write `stop: <type>` in `status.md`, and the stop block below `stop_detail:`. The block must let the user decide without opening other files.
-2. Append the `## History` line.
+2. Append the `## History` line. It must contain `stop <type>` (for example `stop ship-approval`) so the ledger can count it.
 3. End your run with the stop block as your final message. Do not continue past the stop in the same run.
 
 The stop block is laid out for reading at a glance, never as a paragraph:
