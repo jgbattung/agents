@@ -119,7 +119,7 @@ stop_detail: <empty, or the stop block (Section 9) on the lines below, up to ## 
 
 Rules:
 
-- The stage order is `planning`, `plan-review`, `test-first`, `build`, `qa`, `gates`, `review`, `ship`, `done`. `test-first` is skipped when the spec's Protected Behaviors read `None - this work changes no behavior`, and `qa` is skipped then too unless the spec has a **mockup AC**: an acceptance criterion tagged `proof: runtime` that names an approved mockup file under `.gsd/specs/<spec-slug>/` (written by `/spec` only when Visual alignment is `on`). A `qa` run on such a spec is verification-only (no tests, Verify only).
+- The stage order is `planning`, `plan-review`, `test-first`, `build`, `qa`, `gates`, `review`, `ship`, `done`. `test-first` is skipped when the spec's Protected Behaviors read `None - this work changes no behavior`, and `qa` is skipped then too unless the spec has a **mockup AC**: an acceptance criterion tagged `proof: runtime` that names an approved mockup file under `.gsd/specs/<spec-slug>/` (written by `/spec` only when Visual alignment is `on`). On such a spec, a `qa` run is verification-only (no tests, Verify only) when `## Test Ledger` has no test entries and no `route: qa` finding is open; otherwise QA takes its usual mode (see the QA role's Mode Check).
 - Before a role ends its run, it sets `stage` and `stop`, and appends one line to `## History`.
 - The Builder ticks a task only after its `<verify>` passed and its commit exists. The one exception: `<verify>` fails only on a QA-written test that the Builder has raised as a `route: qa` finding (see the Builder's definition).
 - When the Architect appends a phase to the plan, it adds that phase's tasks to `## Tasks` unticked.
