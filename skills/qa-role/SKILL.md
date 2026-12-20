@@ -106,11 +106,11 @@ Stage `test-first`. The plan is approved and the code is not built. You write th
 Stage `qa`, after the Builder. The test-first tests exist.
 
 1. **Write the deferred tests.** For each Test Ledger entry marked `deferred: after-build`, do Phase 2 and Phase 3 now, write its test, and clear the marker, then run the suite.
-2. **Run the full suite** and read the full output. Every test-first test and every formerly deferred test must now be green. One that is still red is a Category B bug: keep it as written and raise a finding as in Phase 4.
+2. **Run the full suite** and read the full output. Every test-first test and every formerly deferred test must now be green. One that is still red is a Category B bug: keep it as written and raise a finding as in Phase 4, except a red test that is the `where` or `proof` of an open `route: qa` finding (for example one the Builder raised because the plan changed the behavior the test asserts): raise no finding for it in this step, it is settled in step 6.
 3. **Check test integrity** as in Re-Verification Mode step 2, against your own test-first commits.
 4. **Fill gaps.** Add behaviors the build introduced that no test protects, and prune obsolete tests, under the departures in Phase 2 (Add and Prune are applied and recorded, not stopped for).
 5. **Heal.** You may change test code (selectors, setup, fixtures) but never an expected behavior: a changed expectation is only allowed when the plan changed that behavior.
-6. **Resolve `route: qa` findings.** For every open `route: qa` finding (for example one the Builder raised because the plan changed a behavior), act as Re-Verification Mode step 5 directs and set the finding's `status`, so the finding that sent QA here is closed in this run and the loop stops routing it to QA.
+6. **Resolve `route: qa` findings.** For every open `route: qa` finding (for example one the Builder raised because the plan changed a behavior), act as Re-Verification Mode step 5 directs and set the finding's `status`, so the finding that sent QA here is closed in this run and the loop stops routing it to QA. Then re-run the full suite and read the full output: each test excluded in step 2 must now be green. One that is still red (the expectation was correct and the implementation is wrong, including a finding answered `resolved (answered, no change)`) is a Category B bug: keep it as written and raise a finding as in Phase 4.
 7. **Verify** (below).
 8. **Record and commit** (Phase 5), including the `## Verification` section.
 
