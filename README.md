@@ -256,7 +256,7 @@ Bare `/coordinator`, on a branch with no unfinished feature, runs tickets one at
 
 - **Selection:** unfinished in-progress features first, then `ready` tickets that have a `spec:` and whose `depends:` tickets are all `done`, P0 first, lowest ID next. Each ticket runs to `done`, then the next is picked. `/coordinator <ID>` still runs a single ticket.
 - **Stacking:** a ticket that depends on another is planned on its dependency's branch, and its PR targets that branch. Limit: when you squash-merge the lower PR, the stacked branch must be rebased onto `main` before it merges. Nothing rebases it for you.
-- **Parking:** a ticket that ends on a stop or an open finding for you is parked, the workspace is marked with a notification naming the ticket and the stop, and the loop moves on. Tickets that depend on a parked ticket wait.
+- **Parking:** a ticket that ends on a stop or an open finding for you is parked, the workspace is marked with a notification naming the ticket and the stop, and the loop moves on. Tickets that depend on a parked ticket wait. A Builder that stops sets its unfinished work aside in a named stash, so the loop can switch branches, and restores it when the stop is answered.
 - **Batched stops:** when nothing is runnable, the coordinator shows every open stop, one at a time, each labeled with its ticket ID. Each answer resumes that ticket on its own branch, and the loop continues.
 - **Finish:** when nothing is runnable and nothing is parked, it reports the PRs opened in this run and runs the ledger.
 

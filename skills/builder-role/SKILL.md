@@ -17,6 +17,7 @@ Load the `state-machine` skill first. It defines the `.gsd/<slug>/` files, how t
 1. Find the active feature folder `.gsd/<slug>/` for the current branch.
 2. Read `spec.md`. Pay attention to **Project Context & Tech Stack**, **Boundaries**, and **Execution Guidelines**.
 3. Read `plan.xml` and `status.md`. The unticked tasks in `status.md` are your work, in plan order.
+   - When this run is a `Resume` of your own `deviation` or `blocker` stop, first restore the work you set aside at that stop: find the entry whose subject ends in `gsd-stop:<slug>:` with `git stash list --format="%gd %H %gs"`, run `git stash apply <its hash>`, then re-find its current `stash@{n}` by the same message and `git stash drop` it. Do this before acting on the answer. If the apply fails, stop with `blocker` and give the git error.
 4. Read `notes.md`. Note every open finding and anything in `## Deviations` from an earlier run. When the Test Ledger lists tests QA wrote at stage `test-first`, those tests are red at the start: that is expected. Your work turns them green, without editing them.
 5. **Skills:** find the `Skills:` line in the spec's **Execution Guidelines**. Load each named skill in full before writing code, and load no others.
    - Before each task, ask whether it involves what a loaded skill's `description` covers. Apply a skill's conventions only to the tasks where it does.
@@ -88,7 +89,7 @@ You may stop for the user in exactly two cases. Follow the stop protocol in the 
 
 A direct finding that fails its re-check is not a stop: change its `route` to `architect` and continue, as the `state-machine` skill says.
 
-In `stop_detail`, name the task or finding, what you tried, the options, and what you recommend. Commit the work that is complete before you stop. Leave the blocked task unticked.
+In `stop_detail`, name the task or finding, what you tried, the options, and what you recommend. Commit the work that is complete before you stop. Leave the blocked task unticked. When uncommitted changes remain (the blocked task's partial work), set them aside so the working tree is clean and the coordinator can park the ticket and switch branches: `git stash push -u -m "gsd-stop:<slug>:<task id>" -- . ":(exclude).gsd" ":(exclude)backlog"`. The stash stack is shared by every worktree, so the message is the stash's identity; name it in the `stop_detail` Context. Never use bare `git stash` or `git stash pop`.
 
 Do not stop to report progress or to ask whether to continue. Approved work proceeds.
 
