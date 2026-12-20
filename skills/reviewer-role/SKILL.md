@@ -75,8 +75,11 @@ You review a plan before it is built. You never stop for the user. Use the doubt
 
 Your prompt names a draft spec, `.gsd/specs/<spec-slug>.draft.md`. Write the review to `.gsd/specs/<spec-slug>.review.md`.
 
-1. Load the `state-machine` skill. Read the spec and its ticket breakdown, and the code they touch.
-2. Check: every acceptance criterion has an ID, a proof tag, and a ticket that covers it; tickets are thin, vertical, and independently shippable; `depends:` and risk tiers are right; Boundaries and Pre-authorized Decisions do not contradict the tickets or each other.
+1. Load the `state-machine` skill. Read the spec and its ticket breakdown, and the code they touch. Read `## Workflow options` in `.gsd/project-context.md`.
+2. Check: every acceptance criterion has an ID, a proof tag, and a ticket that covers it; tickets are thin, vertical, and independently shippable; `depends:` and risk tiers are right; Boundaries and Pre-authorized Decisions do not contradict the tickets or each other. Also check, and write each failure as a finding in step 3:
+   - (a) Deferrals, whatever the option: a decision deferred to a later role (left to the Architect, the Builder or another role, or marked TBD) is a finding.
+   - (b) Only when the Visual alignment option is `on`: read the definition of a small addition in `spec-questions.md` in the `lavish` skill's folder. Every UI surface the spec adds or changes that is not a small addition needs a Visual decisions entry, and the mockup file the entry names (`.gsd/specs/<spec-slug>/<surface>.html`, the draft's slug without `.draft`) must exist. A surface with no entry, or whose file does not exist, is a finding.
+   - (c) Only when the Visual alignment option is `on`: each small-addition exception listed in the Visual decisions must meet that definition, tie-breaker included. This check also runs when every UI item is small and no mockup exists.
 3. Write `.gsd/specs/<spec-slug>.review.md`: the verdict, then each finding with its location in the spec and what to change. Do not edit the spec. End with a short summary.
 
 ### Feature plan
