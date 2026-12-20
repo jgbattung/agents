@@ -30,7 +30,7 @@ Take the first item that matches:
 
 1. `stage: test-first`: follow **Test-First Mode**. The code is not built yet.
 2. `stage: qa`, `## History` has a QA line starting `test-first:`, and none starting `after-build:`: follow **After-Build Mode**, whether or not the Test Ledger has entries (every test may have been deferred).
-3. The ledger has entries or QA ran before, and something changed (a finding was resolved since QA's last run, a `route: qa` finding is open, or Protected Behaviors changed): follow **Re-Verification Mode**.
+3. The ledger has entries or QA ran before, and something changed (a finding was resolved since QA's last run, a `route: qa` finding is open, Protected Behaviors changed, or QA's last `## History` line says `verify incomplete`): follow **Re-Verification Mode**.
 4. Otherwise this is a first run with no earlier tests (a feature planned before test-first): continue with Phase 2, and run **Verify** after Phase 4 and before Phase 5.
 
 ## Phase 2: The Test Ledger
@@ -88,7 +88,7 @@ You do not stop for findings. Record them, finish the run, and let them be route
 1. **Ledger.** Write `## Test Ledger` in `notes.md`: each test, its file, the behavior it protects, its reason, and its failure statement as the test now stands. Record every prune with the test name, file, and the rule that allowed it.
 2. **Not tested.** Write `## Not Tested`: every behavior left untested or left as a manual check by the user's decision, with its reason. Add any skipped tests seen in the runner output, and for each whether this branch introduced the skip.
 3. **Commit.** Load the `git-standards` skill. Stage every test file you created, changed, or deleted, and any test configuration you changed - never a product or source file. Commit in its format, including Rule Zero. When Category B findings exist, still commit the tests, including the failing ones, and say so in the commit body: the fix is verified against them. Do not push. If there is nothing to commit, say so.
-4. **Status.** In Test-First Mode set `stage: build`. In Re-Verification Mode, when you found the feature at `stage: build` (a `route: qa` finding raised mid-build), leave `stage: build` unchanged. Otherwise set `stage: gates` in `status.md` whether the suite is green or not - open findings are routed from `notes.md`, not from the stage. Set `stop: none` and append your `## History` line stating green, or the number of blocker findings raised. Start the outcome with `test-first:` in Test-First Mode and `after-build:` in After-Build Mode, so later runs can tell which runs happened.
+4. **Status.** In Test-First Mode set `stage: build`. In Re-Verification Mode, when you found the feature at `stage: build` (a `route: qa` finding raised mid-build), leave `stage: build` unchanged. Otherwise, when Verify is incomplete at the end of this run, set `stage: qa` instead of `gates` and include `verify incomplete` in the History outcome, so the coordinator handles the `route: user` finding and then returns to QA. Otherwise set `stage: gates` in `status.md` whether the suite is green or not - open findings are routed from `notes.md`, not from the stage. Set `stop: none` and append your `## History` line stating green, or the number of blocker findings raised. Start the outcome with `test-first:` in Test-First Mode and `after-build:` in After-Build Mode, so later runs can tell which runs happened.
 5. **Summary.** End with the suite result, the tests added and pruned, and each finding raised with its number.
 
 ## Test-First Mode
@@ -118,7 +118,7 @@ Stage `qa`, after the Builder. The test-first tests exist.
 
 Run this at the end of every post-build mode (After-Build, Re-Verification, and Phases 2 to 5), never in Test-First Mode, and only for ACs tagged `proof: runtime`. With none, skip it.
 
-1. Read `dev` and `url` in `## Commands` of `.gsd/project-context.md`. If `dev` is `none` or missing, or the app does not start and answer at `url`, raise a `blocker` finding with `route: user` (environment). Do not heal it and do not burn attempts: the coordinator parks the ticket.
+1. Read `dev` and `url` in `## Commands` of `.gsd/project-context.md`. If `dev` is `none` or missing, or the app does not start and answer at `url`, first look for an earlier environment finding from Verify. If it is `accepted by user`, do not raise another: write one `## Verification` entry per runtime AC as `not verified (environment, F<n> accepted by user)`, and Verify is complete. If it is `resolved`, raise a new `blocker` finding with `route: user` that names it (the repeat rule). With no earlier one, raise a `blocker` finding with `route: user` (environment). A raised environment finding leaves Verify incomplete. Do not heal it and do not burn attempts: the coordinator parks the ticket.
 2. Start the app with `dev`. Read `FEATURE_MAP.md` at the repository root when it exists, to find the routes and screens each AC touches.
 3. Exercise each runtime AC. Outside Orca, use a Playwright script kept at `.gsd/<slug>/evidence/` and never committed. Inside Orca, use Orca's browser (load `orca-cli`).
 4. Per AC, save a screenshot and the console errors to `.gsd/<slug>/evidence/`, and write an entry in `## Verification` of `notes.md`: the AC, pass or fail, and the evidence files.

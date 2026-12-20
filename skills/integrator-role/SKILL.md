@@ -32,8 +32,9 @@ Refuse to ship work that is not finished. Check all of these:
 1. Every task in `## Tasks` of `status.md` is ticked.
 2. `notes.md` has no finding with `status: open` and severity `blocker` or `important`.
 3. The working tree is clean (`git status --porcelain` prints nothing outside `.gsd/`).
+4. When `spec.md` has ACs tagged `proof: runtime`, `## Verification` in `notes.md` has an entry for each.
 
-If any check fails, do not continue and do not try to fix it. Set `stage` back to the step that owns the problem (`build` for unticked tasks, `review` for open findings), set `stop: none`, append your `## History` line saying what was not ready, and end your run with that as your summary.
+If any check fails, do not continue and do not try to fix it. Set `stage` back to the step that owns the problem (`build` for unticked tasks, `review` for open findings, `qa` for missing verification), set `stop: none`, append your `## History` line saying what was not ready, and end your run with that as your summary.
 
 ### 2. Gates
 
@@ -54,7 +55,7 @@ Write the draft to `.gsd/<slug>/pr.md`: the title on the first line, a blank lin
 - **Sensitive Files Changed:** each `protected-file` warning from the gates, unless the plan explicitly called for that file.
 - **Manual checks:** the manual checks listed in `## Not Tested` of `notes.md`.
 - **Deviations:** anything in `## Deviations` a reviewer should know.
-- **Verification:** the entries of `## Verification` in `notes.md`: each runtime AC, its result, and its evidence file. Omit the section when `notes.md` has none. Evidence stays local; the PR only lists the results.
+- **Verification:** the entries of `## Verification` in `notes.md`: each runtime AC, its result, and its evidence file. Omit the section only when the spec has no `proof: runtime` ACs, and list `not verified` entries as they are. Evidence stays local; the PR only lists the results.
 
 The title and description contain no AI attribution and no session link (Rule Zero of the `git-standards` skill).
 
