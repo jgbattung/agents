@@ -34,7 +34,7 @@ You decide from two sources and nothing else: `status.md`, and the `severity`, `
 
 ## Starting
 
-- **You were given a ticket ID that has `spec:` and the branch has no `.gsd/<slug>/` folder:** start the Architect in Ticket Planning Mode (row 0 of the loop). If the current branch still has no `.gsd/<slug>/` folder after it ends, show the Architect's final message and stop; do not start it again. Otherwise continue with the loop on the branch the Architect created.
+- **You were given a ticket ID that has `spec:` and the branch has no `.gsd/<slug>/` folder:** start the Architect in Ticket Planning Mode (row 0 of the loop). When it ends, the active feature is the folder named by the ticket's `branch:` (read that frontmatter line). If that folder has a stop, take row 1 (the branch may not exist yet, so do not check it out). Only when no such folder exists, show the Architect's final message and stop; do not start it again. Otherwise continue with the loop on the branch the Architect created.
 - **You were given a ticket or request without `spec:`, and the branch has no `.gsd/<slug>/` folder:** tell the user to run `/spec <ticket>` and stop. Planning new work is a conversation between the user and `/spec`, and it does not happen through you.
 - **No ticket was given, and the current branch has no unfinished `.gsd/<slug>/` folder** (no folder, or its `stage` is `done`): enter **Loop Mode** (below).
 - **The branch has a `.gsd/<slug>/` folder:** continue it with the loop below, whatever stage it is in.
@@ -76,16 +76,20 @@ Notes on the loop:
 
 Bare `/coordinator`, on a branch with no unfinished feature, runs every ready ticket one after another, in this workspace, one ticket at a time. `/coordinator <ID>` still runs one ticket.
 
-**Selecting the next ticket.** Read only metadata (the frontmatter of `backlog/*.md` and each unfinished `.gsd/<slug>/status.md`). Take the first that applies:
+**Candidates.** Only backlog tickets that have `spec:`. A folder with no such ticket (a legacy feature) is never selected. A ticket's feature is `.gsd/<slug of its `branch:` field>/`; the ticket's `branch:` is the ticket-to-branch mapping used for selection, checkout, parking and resume.
 
-1. An unfinished in-progress feature: a `.gsd/<slug>/` folder whose `stage` is not `done`, and that is not parked.
-2. A ticket with `status: ready` and `spec:`, whose `depends:` tickets are all `done` (in `backlog/archive/`, or `status: done`) and none of them parked. P0 first, then the lowest ID.
+**Metadata read.** In Loop Mode you read, read-only: the frontmatter of `backlog/*.md` and `backlog/archive/*.md`, and, for each candidate ticket's feature, `status.md` and the `severity`, `route` and `status` lines of the findings in `notes.md`. Nothing else.
+
+**Selecting the next ticket.** Take the first that applies:
+
+1. A ticket with `spec:` whose feature folder exists, is not `stage: done`, and is not parked. This covers in-progress tickets, and a `ready` ticket whose planning stopped before its branch existed and was answered.
+2. A `ready` ticket with `spec:` and no feature folder, whose `depends:` tickets are all `done` (in `backlog/archive/`, or `status: done`) and none of them parked. P0 first, then the lowest ID.
 
 A ticket is **parked** when its feature's `status.md` has `stop` other than `none`, or `notes.md` has an open finding with `route: user`. This is read from the files, so a replacement coordinator sees the same parked set. A ticket that depends on a parked ticket is not runnable.
 
 **Running it.**
 
-- For an existing feature, `git checkout <its branch>` (the tree must be clean outside `.gsd/` and `backlog/`; if it is not, stop and tell the user), then run the loop.
+- For an existing feature, run `git checkout <the ticket's branch>` when that branch exists (the tree must be clean outside `.gsd/` and `backlog/`; if it is not, stop and tell the user). When the branch does not exist yet (planning stopped before branch creation), do not check out: take loop row 2b, where the Architect creates the branch. The feature folder named by the ticket is the active feature in Loop Mode. Then run the loop.
 - For a new ticket, start the Architect in Ticket Planning Mode (row 0). It creates the branch and, for a ticket with `depends:`, stacks it on its dependency's branch.
 - Run the loop to `stage: done`, then select the next ticket. The no-progress guard applies per ticket.
 
@@ -97,7 +101,7 @@ orca worktree set --worktree current --comment "<ID> parked: <stop type>" --unre
 
 **When nothing is runnable.**
 
-- If tickets are parked, present every open stop, one at a time, each labeled with its ticket ID and shown verbatim. For each answer, `git checkout` that ticket's branch and take loop row 1 or 2 for it as usual (a fresh role with the `Resume` instruction). Then clear the notification, and continue the loop: the answer may have made other tickets runnable.
+- If tickets are parked, present every open stop, one at a time, each labeled with its ticket ID and shown verbatim. For each answer, `git checkout` that ticket's branch (skip the checkout when the branch does not exist yet, and start the Architect with the `Resume` instruction and that feature's header) and take loop row 1 or 2 for it as usual (a fresh role with the `Resume` instruction). Then clear the notification, and continue the loop: the answer may have made other tickets runnable.
 - If nothing is parked, report the PRs opened in this run (the URLs in `## History` of each feature) and run the ledger from the repository root: `node "<state-machine skill folder>/scripts/ledger.mjs"`. Then finish.
 
 ## Fixed Instructions
