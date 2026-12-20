@@ -17,6 +17,8 @@ Load the `state-machine` skill first, and the `backlog-protocol` skill. Run the 
 
 Run this whenever `.gsd/project-context.md` lacks `## Conventions`, `## Commands`, or `## Workflow options`. Every role reads these sections instead of assuming. If the file does not exist, analyze the repository (package manager files, source folder, test framework) and create it.
 
+Also run it when `## Commands` lacks a `dev` or `url` line (a project set up before they existed). In that case detect and ask only the `dev` and URL question, add the two lines to `## Commands`, and leave every other section and line as it is (project context is merge-only).
+
 1. **Detect what the repository shows:** default branch (`git symbolic-ref --short refs/remotes/origin/HEAD`), branch naming (`git branch -r`), commit style (`git log --format=%s -30`, plus any commitlint or husky config), a PR template (`.github/pull_request_template.md`, `.github/PULL_REQUEST_TEMPLATE/`, `docs/`), the test and lint commands, the `dev` command that starts the app and its local URL (package scripts, Makefile, CI config), and anything stated in `CONTRIBUTING.md` or the README.
 2. **Ask the user.** Present what you detected and how confident you are as a short bulleted list, then ask, as numbered questions, about everything you could not detect or that is ambiguous. Always also ask:
    - *"Is there anything the team has told you that I should follow - ticket ID requirements, review rules, files or areas not to touch, release or branching practices?"*
