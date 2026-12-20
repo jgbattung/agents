@@ -26,6 +26,7 @@ Git already records what changed. These files record only what git cannot: what 
   specs/<spec-slug>.md        epic spec written by /spec, shared by every feature
   specs/<spec-slug>.draft.md  the epic spec while it awaits approval
   specs/<spec-slug>.review.md the Reviewer's plan review of that epic spec
+  specs/<spec-slug>/          approved mockups of that epic spec, one HTML file per surface
   peer-reviews/<slug>.md      Reviewer output for another developer's PR
 ```
 
@@ -53,7 +54,7 @@ Never stage or commit anything under `.gsd/`.
 - `.gsd/specs/` and `.gsd/peer-reviews/` are not feature folders.
 - A feature `spec.md` written before Boundaries existed has `What NOT To Do` instead. Every role reads each of its entries as a **Never** boundary.
 - Read and write only the active feature's folder and `project-context.md`. Other features' folders belong to other work. Three exceptions:
-  - **Shared epic specs.** `/spec` writes the draft `specs/<spec-slug>.draft.md` and renames it to `specs/<spec-slug>.md` on approval; only a file without `.draft` is approved, and tickets and the Architect never name a draft. The Reviewer in Plan Mode writes `specs/<spec-slug>.review.md`. The Architect in Ticket Planning Mode and the Reviewer in Plan Mode read the epic spec a ticket names in `spec:`. Any role may read the epic spec named under **Spec** in the active feature's `spec.md`.
+  - **Shared epic specs.** `/spec` writes the draft `specs/<spec-slug>.draft.md` and renames it to `specs/<spec-slug>.md` on approval; only a file without `.draft` is approved, and tickets and the Architect never name a draft. The Reviewer in Plan Mode writes `specs/<spec-slug>.review.md`. The Architect in Ticket Planning Mode and the Reviewer in Plan Mode read the epic spec a ticket names in `spec:`. `/spec` also writes `specs/<spec-slug>/` (approved mockups) before the spec is approved; once the spec is approved, that folder is immutable like the spec, and any role may read it. Any role may read the epic spec named under **Spec** in the active feature's `spec.md`.
   - **Pre-feature planning.** The coordinator's ticket-planning start and the Architect in Ticket Planning Mode run before a feature folder exists. The Architect creates it, so the "no folder matches, ask" rule does not apply to them.
   - **Loop Mode.** The coordinator reads, read-only, for every candidate ticket's feature folder, `status.md` and the `severity`, `route` and `status` lines of `notes.md`, plus the frontmatter of `backlog/*.md` and `backlog/archive/*.md`. The "no folder matches, ask" rule does not apply to it there.
 
