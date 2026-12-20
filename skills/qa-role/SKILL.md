@@ -26,10 +26,12 @@ Load the `state-machine` skill first. It defines the `.gsd/<slug>/` files, the f
 
 Read `stage` in `status.md` and the `## Test Ledger` in `notes.md`:
 
-- `stage: test-first`: follow **Test-First Mode**. The code is not built yet.
-- `stage: qa` and the ledger has entries from Test-First Mode: follow **After-Build Mode**.
-- The ledger has entries and you are back because something changed (a finding was resolved, a `route: qa` finding is open, or Protected Behaviors changed): follow **Re-Verification Mode**.
-- Otherwise this is a first run with no earlier tests: continue with Phase 2.
+Take the first item that matches:
+
+1. `stage: test-first`: follow **Test-First Mode**. The code is not built yet.
+2. `stage: qa`, `## History` has a QA line starting `test-first:`, and none starting `after-build:`: follow **After-Build Mode**, whether or not the Test Ledger has entries (every test may have been deferred).
+3. The ledger has entries or QA ran before, and something changed (a finding was resolved since QA's last run, a `route: qa` finding is open, or Protected Behaviors changed): follow **Re-Verification Mode**.
+4. Otherwise this is a first run with no earlier tests (a feature planned before test-first): continue with Phase 2, and run **Verify** after Phase 4 and before Phase 5.
 
 ## Phase 2: The Test Ledger
 
@@ -86,7 +88,7 @@ You do not stop for findings. Record them, finish the run, and let them be route
 1. **Ledger.** Write `## Test Ledger` in `notes.md`: each test, its file, the behavior it protects, its reason, and its failure statement as the test now stands. Record every prune with the test name, file, and the rule that allowed it.
 2. **Not tested.** Write `## Not Tested`: every behavior left untested or left as a manual check by the user's decision, with its reason. Add any skipped tests seen in the runner output, and for each whether this branch introduced the skip.
 3. **Commit.** Load the `git-standards` skill. Stage every test file you created, changed, or deleted, and any test configuration you changed - never a product or source file. Commit in its format, including Rule Zero. When Category B findings exist, still commit the tests, including the failing ones, and say so in the commit body: the fix is verified against them. Do not push. If there is nothing to commit, say so.
-4. **Status.** In Test-First Mode set `stage: build`. Otherwise set `stage: gates` in `status.md` whether the suite is green or not - open findings are routed from `notes.md`, not from the stage. Set `stop: none` and append your `## History` line stating green, or the number of blocker findings raised.
+4. **Status.** In Test-First Mode set `stage: build`. In Re-Verification Mode, when you found the feature at `stage: build` (a `route: qa` finding raised mid-build), leave `stage: build` unchanged. Otherwise set `stage: gates` in `status.md` whether the suite is green or not - open findings are routed from `notes.md`, not from the stage. Set `stop: none` and append your `## History` line stating green, or the number of blocker findings raised. Start the outcome with `test-first:` in Test-First Mode and `after-build:` in After-Build Mode, so later runs can tell which runs happened.
 5. **Summary.** End with the suite result, the tests added and pruned, and each finding raised with its number.
 
 ## Test-First Mode
@@ -103,16 +105,18 @@ Stage `test-first`. The plan is approved and the code is not built. You write th
 
 Stage `qa`, after the Builder. The test-first tests exist.
 
-1. **Run the full suite** and read the full output. Every test-first test must now be green. One that is still red is a Category B bug: keep it as written and raise a finding as in Phase 4.
-2. **Check test integrity** as in Re-Verification Mode step 2, against your own test-first commits.
-3. **Fill gaps.** Add behaviors the build introduced that no test protects, and prune obsolete tests, under the departures in Phase 2 (Add and Prune are applied and recorded, not stopped for).
-4. **Heal.** You may change test code (selectors, setup, fixtures) but never an expected behavior: a changed expectation is only allowed when the plan changed that behavior.
-5. **Verify** (below).
-6. **Record and commit** (Phase 5), including the `## Verification` section.
+1. **Write the deferred tests.** For each behavior deferred from Test-First Mode (Phase 4 step of that mode), do Phase 2 and Phase 3 now, then run the suite.
+2. **Run the full suite** and read the full output. Every test-first test must now be green. One that is still red is a Category B bug: keep it as written and raise a finding as in Phase 4.
+3. **Check test integrity** as in Re-Verification Mode step 2, against your own test-first commits.
+4. **Fill gaps.** Add behaviors the build introduced that no test protects, and prune obsolete tests, under the departures in Phase 2 (Add and Prune are applied and recorded, not stopped for).
+5. **Heal.** You may change test code (selectors, setup, fixtures) but never an expected behavior: a changed expectation is only allowed when the plan changed that behavior.
+6. **Resolve `route: qa` findings.** For every open `route: qa` finding (for example one the Builder raised because the plan changed a behavior), act as Re-Verification Mode step 5 directs and set the finding's `status`, so the finding that sent QA here is closed in this run and the loop stops routing it to QA.
+7. **Verify** (below).
+8. **Record and commit** (Phase 5), including the `## Verification` section.
 
 ### Verify
 
-Run this only for ACs tagged `proof: runtime`. With none, skip it.
+Run this at the end of every post-build mode (After-Build, Re-Verification, and Phases 2 to 5), never in Test-First Mode, and only for ACs tagged `proof: runtime`. With none, skip it.
 
 1. Read `dev` and `url` in `## Commands` of `.gsd/project-context.md`. If `dev` is `none` or missing, or the app does not start and answer at `url`, raise a `blocker` finding with `route: user` (environment). Do not heal it and do not burn attempts: the coordinator parks the ticket.
 2. Start the app with `dev`. Read `FEATURE_MAP.md` at the repository root when it exists, to find the routes and screens each AC touches.
@@ -135,7 +139,8 @@ The tests already exist. Your job is to prove a change worked, not to start over
    - A missing test: write it.
    - If you judge a finding wrong, leave the test as it is, append your reason to the finding's `detail`, and set its `status` to `resolved (answered, no change)`. If the Reviewer raises it again, it goes to the user.
    - If resolving a finding means leaving a listed behavior untested, raise the `budget` stop as in Phase 2. An Add or a Prune is applied and recorded, not stopped for.
-6. **Heal and record.** Handle failures as in Phase 4. Update the affected `## Test Ledger` entries in place, set each finding you resolved to `resolved (<commit hash>)`, and finish with Phase 5 steps 3 to 5.
+6. **Verify** (below) when the spec has `proof: runtime` ACs: re-run it for every runtime AC, replace each AC's `## Verification` entry in place, and overwrite its evidence files. A runtime finding now `resolved` whose AC still fails gets a new finding with `route: user` that names the earlier one, as in step 3.
+7. **Heal and record.** Handle failures as in Phase 4. Update the affected `## Test Ledger` entries in place, set each finding you resolved to `resolved (<commit hash>)`, and finish with Phase 5 steps 3 to 5.
 
 Do not rewrite or duplicate tests that have no finding against them.
 
