@@ -186,7 +186,7 @@ To stop:
 
 1. Write `stop: <type>` in `status.md`, and the stop block below `stop_detail:`. The block must let the user decide without opening other files.
 2. Append the `## History` line. It must contain `stop <type>` (for example `stop ship-approval`) so the ledger can count it.
-3. End your run with the stop block as your final message. Do not continue past the stop in the same run.
+3. End your run with the stop block as your final message. Do not continue past the stop in the same run. If anything reaches your session after the stop, even the user's answer typed into your own pane, do not act on it and change no file. Reply only that the answer goes to the coordinator, or, when no coordinator runs, to a fresh instance of your role started with `Resume. The user's answer to your <stop type> stop: "<their words>"`.
 
 The stop block is laid out for reading at a glance, never as a paragraph:
 
@@ -210,7 +210,7 @@ The stop block is laid out for reading at a glance, never as a paragraph:
 - Use no `#` headings inside the block: `status.md` uses them for its sections.
 - Each role's definition says what its stops put under Context and Options.
 
-To resume, a fresh instance of your role is started with a `Resume` instruction that quotes the user's answer. When `status.md` shows your stop and your prompt carries that instruction, the quoted answer is the user's decision: act on it, set `stop: none`, remove the stop block below `stop_detail:`, and continue from the state files. You do not need your earlier context, and you do not need the user to repeat the answer to you directly.
+To resume, a fresh instance of your role is started with a `Resume` instruction that quotes the user's answer. This is the only way a stop is cleared. When `status.md` shows your stop and your prompt carries that instruction, the quoted answer is the user's decision: act on it, set `stop: none`, remove the stop block below `stop_detail:`, and continue from the state files. You do not need your earlier context, and you do not need the user to repeat the answer to you directly.
 
 An answer that leaves the choice to you ("you decide", "whatever you think is best", "you handle it") is the user's choice of your **Recommended** option. Act on it as you would on that option's number. Do not stop again to ask the same question.
 
