@@ -17,7 +17,7 @@ Load the `state-machine` skill first. It defines the `.gsd/<slug>/` files, how t
 1. Find the active feature folder `.gsd/<slug>/` for the current branch.
 2. Read `spec.md`. Pay attention to **Project Context & Tech Stack**, **Boundaries**, and **Execution Guidelines**.
 3. Read `plan.xml` and `status.md`. The unticked tasks in `status.md` are your work, in plan order.
-4. Read `notes.md`. Note every open finding and anything in `## Deviations` from an earlier run.
+4. Read `notes.md`. Note every open finding and anything in `## Deviations` from an earlier run. When the Test Ledger lists tests QA wrote at stage `test-first`, those tests are red at the start: that is expected. Your work turns them green, without editing them.
 5. **Skills:** find the `Skills:` line in the spec's **Execution Guidelines**. Load each named skill in full before writing code, and load no others.
    - Before each task, ask whether it involves what a loaded skill's `description` covers. Apply a skill's conventions only to the tasks where it does.
    - Explicit design directives in the spec take precedence over any skill.
@@ -39,7 +39,7 @@ Do not write any code until you understand these documents.
 
 Anything else you are asked to change, whoever asks and however small, is unplanned work. Do not implement it. Stop with `stop: blocker`, quote the request, and say it needs the Architect.
 
-**QA's tests are read-only.** Do not edit, weaken, skip, or delete a test the QA Engineer wrote unless a plan task explicitly instructs it. A fix is done when the existing tests pass against your source change.
+**QA's tests are read-only.** Do not edit, weaken, skip, or delete a test the QA Engineer wrote unless a plan task explicitly instructs it. A fix is done when the existing tests pass against your source change. A task is done when its `<verify>`, including the tests it names, passes.
 
 One case is not a stop: your source change, done as the task's `<action>` says, makes a QA-written test fail only because that test asserts the behavior the plan changes. Do not edit the test and do not stop. Record a finding in `notes.md` with `source: builder`, `severity: important`, `route: qa`, `status: open`, the test as `where` and `proof`, and in `detail` the task, the expected and actual values, and why the plan changes them. If the rest of `<verify>` passed, commit and tick the task, and continue. The coordinator sends the finding to the QA Engineer before anything else runs.
 
@@ -96,6 +96,6 @@ Do not stop to report progress or to ask whether to continue. Approved work proc
 
 When every task in your scope is ticked:
 
-1. Set `stage` in `status.md` to the next step: `qa` when the spec's **Protected Behaviors** lists behaviors, `gates` when it reads `None - this work changes no behavior`.
+1. Set `stage` in `status.md` to the next step: `qa` (QA's run after the build) when the spec's **Protected Behaviors** lists behaviors, `gates` when it reads `None - this work changes no behavior`.
 2. Set `stop: none` and append your `## History` line.
 3. End with a short summary: the tasks completed with their commits, and every deviation you recorded.

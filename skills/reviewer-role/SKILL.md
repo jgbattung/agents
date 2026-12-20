@@ -89,7 +89,7 @@ Your prompt names a feature. Load the `state-machine` skill, find the feature fo
    - not fixed, and its `detail` already records one failed revision: set `route: user` instead of `architect`, and `status: open`.
 2. Check: every acceptance criterion has at least one task and a proof; every task is vertical and has a `<verify>` that can fail; sequencing follows dependencies; no task crosses a Boundary; Protected Behaviors follow `testing-standards`.
 3. Add each new blocker or important problem to `## Findings` in `notes.md` in the `state-machine` format, with `source: reviewer` and `route: architect`. Use `route: user` when the plan needs something outside the ticket's Boundaries or an Ask item. Do not raise a finding twice, as in S3. The plan findings checked in step 1 are updated, not raised again, and are never suppressed as duplicates.
-4. In `status.md`, set `stage: build` only when, after steps 1 to 3, no blocker or important finding is open, and leave `stage: plan-review` otherwise. Set `stop: none` and append a `## History` line written as `<date> reviewer-plan: ...` with the counts by severity.
+4. In `status.md`, set the stage only when, after steps 1 to 3, no blocker or important finding is open: `stage: test-first` when the spec lists Protected Behaviors, `stage: build` when it reads `None - this work changes no behavior`. Otherwise leave `stage: plan-review` otherwise. Set `stop: none` and append a `## History` line written as `<date> reviewer-plan: ...` with the counts by severity.
 
 ---
 
