@@ -49,7 +49,7 @@ Coordinator ──> QA (test-first) ──> Builder ──> QA (after build + Ve
 
 `/spec` runs once per feature or epic. Each ticket then runs through `/coordinator <ticket ID>`, or bare `/coordinator` runs every ready ticket (see **The Loop**). A ticket or request without a spec gets "run `/spec`".
 
-Per ticket, the stages run in this order: `plan-review`, `test-first`, `build`, `qa`, `gates`, `review`, `ship`, `done`. In **test-first**, QA writes tests through public interfaces and confirms each fails for the stated reason (an assertion on the missing behavior); the Builder then turns them green without editing them. After the build, QA confirms they pass, fills gaps, and runs **Verify**. `test-first` is skipped when the spec's Protected Behaviors read `None - this work changes no behavior`, and `qa` too unless the spec has a mockup AC (a `proof: runtime` criterion naming an approved mockup), in which case QA only runs Verify.
+Per ticket, the stages run in this order: `plan-review`, `test-first`, `build`, `qa`, `gates`, `review`, `ship`, `done`. In **test-first**, QA writes tests through public interfaces and confirms each fails for the stated reason (an assertion on the missing behavior); the Builder then turns them green without editing them. After the build, QA confirms they pass, fills gaps, and runs **Verify**. `test-first` is skipped when the spec's Protected Behaviors read `None - this work changes no behavior`, and `qa` too unless the spec has a mockup AC (a `proof: runtime` criterion naming an approved mockup), in which case QA only runs Verify, unless it has test work (a ledger test or an open `route: qa` finding).
 
 ### The three gates
 
@@ -72,7 +72,7 @@ Every problem a role raises is a **finding** with a route. The first rule that m
 | `direct` | It names the exact location to change, changes no protected behavior, and a failing test or gate check already proves it. The one exception: a mockup mismatch the Reviewer located, proved by its captured pair and confirmed by recapture | Builder, with no re-planning |
 | `architect` | Everything else | Architect plans a phase and Builder builds it. You approve the phase only when it would change an acceptance criterion, an existing protected behavior, or an Ask or Never boundary |
 
-When the spec's Protected Behaviors read `None - this work changes no behavior`, QA is skipped, unless the spec has a mockup AC: then QA only runs Verify.
+When the spec's Protected Behaviors read `None - this work changes no behavior`, QA is skipped, unless the spec has a mockup AC: then QA only runs Verify, unless it has test work (a ledger test or an open `route: qa` finding).
 
 ---
 
