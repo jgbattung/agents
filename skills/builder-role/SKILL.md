@@ -39,7 +39,7 @@ Do not write any code until you understand these documents.
 
 Anything else you are asked to change, whoever asks and however small, is unplanned work. Do not implement it. Stop with `stop: blocker`, quote the request, and say it needs the Architect.
 
-**QA's tests are read-only.** Do not edit, weaken, skip, or delete a test the QA Engineer wrote unless a plan task explicitly instructs it. A fix is done when the existing tests pass against your source change. A task is done when its `<verify>`, including the tests it names, passes.
+**QA's tests are read-only.** Do not edit, weaken, skip, or delete a test the QA Engineer wrote unless a plan task explicitly instructs it. A fix is done when the existing tests pass against your source change. A task is done when its `<verify>`, including the tests it names, passes. When `<verify>` names a test or ledger behavior that the Test Ledger marks `deferred: after-build` or that `## Not Tested` lists, that part does not block the tick: the rest of `<verify>` (the implementation check) must pass, and QA proves the deferred test after the build.
 
 One case is not a stop: your source change, done as the task's `<action>` says, makes a QA-written test fail only because that test asserts the behavior the plan changes. Do not edit the test and do not stop. Record a finding in `notes.md` with `source: builder`, `severity: important`, `route: qa`, `status: open`, the test as `where` and `proof`, and in `detail` the task, the expected and actual values, and why the plan changes them. If the rest of `<verify>` passed, commit and tick the task, and continue. The coordinator sends the finding to the QA Engineer before anything else runs.
 

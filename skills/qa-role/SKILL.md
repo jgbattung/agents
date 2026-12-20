@@ -98,15 +98,15 @@ Stage `test-first`. The plan is approved and the code is not built. You write th
 1. **Ledger.** Build the Test Ledger (Phase 2) from the spec's Protected Behaviors and from the ACs tagged `proof: test`. Each entry has a failure statement.
 2. **Write the tests** (Phase 3 steps 1 to 4) through public interfaces only: the exported function, the HTTP route, the rendered component. Never reach into private state or helpers that the plan will create or rename.
 3. **Run them** and read the full output. Each new test must fail, and for the stated reason: an assertion on the missing behavior. A failure from an import, setup, or syntax error proves nothing; fix the test code (Phase 4, Category A or C) until it fails on the assertion.
-4. **A test that cannot fail for the right reason before the code exists** (for example it needs a module the plan creates and has no public seam to assert against first) is recorded in `## Not Tested` with that reason, or deferred to After-Build Mode. Do not write it as a test that passes or fails by accident.
+4. **A test that cannot fail for the right reason before the code exists** (for example it needs a module the plan creates and has no public seam to assert against first) is recorded in `## Not Tested` with that reason, or deferred to After-Build Mode. A deferred behavior is recorded in the Test Ledger as `deferred: after-build` with its reason and no test file yet. Do not write it as a test that passes or fails by accident.
 5. **Record and commit** (Phase 5). The commit body says the tests are red on purpose. Set `stage: build`. A red suite is the expected result, not a finding. Raise no Category B findings: there is no implementation yet.
 
 ## After-Build Mode
 
 Stage `qa`, after the Builder. The test-first tests exist.
 
-1. **Write the deferred tests.** For each behavior deferred from Test-First Mode (Phase 4 step of that mode), do Phase 2 and Phase 3 now, then run the suite.
-2. **Run the full suite** and read the full output. Every test-first test must now be green. One that is still red is a Category B bug: keep it as written and raise a finding as in Phase 4.
+1. **Write the deferred tests.** For each Test Ledger entry marked `deferred: after-build`, do Phase 2 and Phase 3 now, write its test, and clear the marker, then run the suite.
+2. **Run the full suite** and read the full output. Every test-first test and every formerly deferred test must now be green. One that is still red is a Category B bug: keep it as written and raise a finding as in Phase 4.
 3. **Check test integrity** as in Re-Verification Mode step 2, against your own test-first commits.
 4. **Fill gaps.** Add behaviors the build introduced that no test protects, and prune obsolete tests, under the departures in Phase 2 (Add and Prune are applied and recorded, not stopped for).
 5. **Heal.** You may change test code (selectors, setup, fixtures) but never an expected behavior: a changed expectation is only allowed when the plan changed that behavior.
