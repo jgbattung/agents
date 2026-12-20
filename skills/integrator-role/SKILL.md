@@ -25,6 +25,10 @@ Which run this is (tier 3 only; tiers 1 and 2 have a single run): if `status.md`
 
 ## Run 1: Check and Draft
 
+### 0. Already Shipped
+
+Run `gh pr view --json url,state,headRefOid`. When the state is `MERGED` and `headRefOid` equals `git rev-parse HEAD`, the feature shipped (the user merged it after an interrupted run): skip readiness, gates, the draft, the tier-3 stop, push, and PR creation. Run Run 2 step 5 (backlog) with that PR as the existing PR, then step 6 with its URL. A merged PR whose head is not `HEAD` does not count (unshipped commits follow it): continue as normal. This only reads the PR; it never merges.
+
 ### 1. Readiness
 
 Refuse to ship work that is not finished. Check all of these:
@@ -83,7 +87,7 @@ For tier 3, run this only on the user's approval. Tiers 1 and 2 arrive here from
 
 1. **Re-check.** Confirm `git status --porcelain` is still clean outside `.gsd/` and that `HEAD` is the commit checked in Run 1 (for tier 3, the commit shown in the `ship-approval` stop). If new commits exist, go back to Run 1.
 2. **Push.** Run `git push -u origin HEAD`. Never force-push.
-3. **Existing PR.** Run `gh pr view --json url,state`. If an open PR exists for this branch, the push has updated it: do not create a second one. Record its URL and skip only step 4 (no second PR); the backlog step still runs.
+3. **Existing PR.** Run `gh pr view --json url,state,headRefOid`. If an open PR exists for this branch, the push has updated it: do not create a second one. A `MERGED` PR whose `headRefOid` equals `git rev-parse HEAD` also counts (no push update, no new PR). Record its URL and skip only step 4 (no second PR); the backlog step still runs.
 4. **Open the PR.** `<base-branch>` is the spec's **Base Branch**: for a stacked feature (its Base Branch is not the project base branch) the PR targets its dependency's branch. Read the title from the first line of `pr.md` and pass the rest as the body:
    ```bash
    gh pr create --base <base-branch> --title "<title>" --body-file <file holding the description>
