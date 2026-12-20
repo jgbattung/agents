@@ -272,11 +272,11 @@ After the spec is approved, your only actions are merging PRs and answering the 
    /spec <idea, PRD path, GitHub issue, bug, or backlog ID>
    ```
 3. Answer the interview rounds, then approve the spec. `/spec` writes the epic spec to `.gsd/specs/` and the tickets to `backlog/`.
-4. Run the pipeline for the first ticket (inside Orca, `/spec` opens the coordinator for you, to its right):
+4. Run the pipeline for every ready ticket (inside Orca, `/spec` opens the coordinator for you, to its right). Use `/coordinator <ticket ID>` to run one ticket:
    ```
-   /coordinator <ticket ID>
+   /coordinator
    ```
-5. Answer the stops as they come. For a risk tier 3 ticket the last one is the PR draft; for tiers 1 and 2 the PR opens by itself. Merge the PRs yourself. To run every ready ticket, run bare `/coordinator`.
+5. Answer the stops as they come. For a risk tier 3 ticket the last one is the PR draft; for tiers 1 and 2 the PR opens by itself. Merge the PRs yourself.
 
 To review someone else's PR, check out their branch and run `/reviewer <PR number> <acceptance criteria>`.
 
@@ -328,7 +328,7 @@ Known limits:
 
 Each new workspace then gets `.gsd` as a link to the primary checkout's folder (a junction on Windows). Removing a workspace leaves the primary folder intact.
 
-**Run a ticket.** Create a workspace for the feature in Orca, open a Claude Code terminal in it, and run `/spec <request>`. After you approve the spec, `/spec` opens the coordinator in a new pane to its right, with the first ticket. Each further ticket gets its own workspace and `/coordinator <ticket ID>`. The coordinator opens each role in a pane below itself and closes that pane when the role finishes. Each pane's Claude session is named after its role (Coordinator, Builder, QA, Reviewer, Integrator, Architect), which becomes its terminal title. Starting with `/coordinator <ticket>` for a ticket without a spec tells you to run `/spec` instead. A stop marks the workspace unread with a comment, which fires a system notification.
+**Run a ticket.** Create a workspace for the feature in Orca, open a Claude Code terminal in it, and run `/spec <request>`. After you approve the spec, `/spec` opens the coordinator loop in a new pane to its right, which runs the tickets one at a time in that workspace. The coordinator opens each role in a pane below itself and closes that pane when the role finishes. Each pane's Claude session is named after its role (Coordinator, Builder, QA, Reviewer, Integrator, Architect), which becomes its terminal title. Starting with `/coordinator <ticket>` for a ticket without a spec tells you to run `/spec` instead. A stop marks the workspace unread with a comment, which fires a system notification.
 
 **The Orca UI and the three gates.**
 - **Spec approval** happens in the `/spec` pane.

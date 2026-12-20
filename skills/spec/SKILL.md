@@ -125,19 +125,19 @@ Revise and present again until the user approves. Nothing is written to `backlog
 
 ## Step 9 - Finish
 
-Tell the user to run `/coordinator <first ticket ID>` on a fresh branch. Inside Orca, open the coordinator in a new pane to the right of this one with that argument, then tell the user it is running beside this pane. Run `orca` from PowerShell. From Git Bash, set `MSYS_NO_PATHCONV=1` first, or Git Bash rewrites `/coordinator` into a Windows path. Resolve the `coordinator` runtime from `## Role runtimes` in `.gsd/project-context.md`, else the coordinator's default tool in the `coordinator` skill's model table.
+Tell the user to run bare `/coordinator` (Loop Mode) on a branch with no unfinished feature, which runs every ready ticket; `/coordinator <ticket ID>` stays available for one ticket. Inside Orca, open the coordinator in a new pane to the right of this one with no ticket ID, then tell the user it is running beside this pane. Run `orca` from PowerShell. From Git Bash, set `MSYS_NO_PATHCONV=1` first, or Git Bash rewrites `/coordinator` into a Windows path. Resolve the `coordinator` runtime from `## Role runtimes` in `.gsd/project-context.md`, else the coordinator's default tool in the `coordinator` skill's model table.
 
 For `claude`:
 ```
 orca terminal split --terminal $env:ORCA_TERMINAL_HANDLE --direction vertical --command "claude --dangerously-skip-permissions --name Coordinator" --json
 orca terminal wait --terminal <handle> --for tui-idle --timeout-ms 60000 --json
-orca terminal send --terminal <handle> --text "/coordinator <first ticket ID>" --enter --json
+orca terminal send --terminal <handle> --text "/coordinator" --enter --json
 ```
 For `codex`:
 ```
 orca terminal split --terminal $env:ORCA_TERMINAL_HANDLE --direction vertical --command "codex --dangerously-bypass-approvals-and-sandbox -m gpt-6.2-astra -c model_reasoning_effort=medium" --json
 orca terminal wait --terminal <handle> --for tui-idle --timeout-ms 60000 --json
 orca terminal send --terminal <handle> --text "/rename Coordinator" --enter --json
-orca terminal send --terminal <handle> --text '$coordinator <first ticket ID>' --enter --json
+orca terminal send --terminal <handle> --text '$coordinator' --enter --json
 ```
 Keep the handle from `result.split.handle`. The Codex model and effort are the coordinator's row in the model table of the `coordinator` skill; keep them in step with it.
