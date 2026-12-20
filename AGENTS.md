@@ -93,7 +93,7 @@ what is done, and each role must form its judgment from the files and the code a
 - A change that is not in the plan is unplanned work, however small. It goes to the
   `/spec` or the Architect, or it is a finding with a route. No role builds it ad hoc.
 - A role waits for the user only through a stop defined in its own definition. Never
-  answer a stop on the user's behalf, and never push or open a PR before ship approval.
+  answer a stop on the user's behalf, never merge a PR, and never push or open a PR for a risk-tier-3 feature before ship approval.
 - Every role drives its work through the `.gsd/` state files. If a planning or build
   request is handled *without* producing or updating them, the workflow was not
   followed - correct it.

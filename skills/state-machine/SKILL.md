@@ -20,6 +20,7 @@ Git already records what changed. These files record only what git cannot: what 
     plan.xml                  the tasks
     status.md                 where the pipeline is, and any open stop
     notes.md                  decisions, deviations, findings, test ledger
+    evidence/                 runtime proof from QA: screenshots, console logs, Playwright scripts (never committed)
     review.md                 the Reviewer's last self review
     pr.md                     the PR draft awaiting ship approval
   specs/<spec-slug>.md        epic spec written by /spec, shared by every feature
@@ -51,9 +52,10 @@ Never stage or commit anything under `.gsd/`.
 - If no folder matches the current branch, do not pick another one. Say which folders exist and ask.
 - `.gsd/specs/` and `.gsd/peer-reviews/` are not feature folders.
 - A feature `spec.md` written before Boundaries existed has `What NOT To Do` instead. Every role reads each of its entries as a **Never** boundary.
-- Read and write only the active feature's folder and `project-context.md`. Other features' folders belong to other work. Two exceptions:
+- Read and write only the active feature's folder and `project-context.md`. Other features' folders belong to other work. Three exceptions:
   - **Shared epic specs.** `/spec` writes the draft `specs/<spec-slug>.draft.md` and renames it to `specs/<spec-slug>.md` on approval; only a file without `.draft` is approved, and tickets and the Architect never name a draft. The Reviewer in Plan Mode writes `specs/<spec-slug>.review.md`. The Architect in Ticket Planning Mode and the Reviewer in Plan Mode read the epic spec a ticket names in `spec:`. Any role may read the epic spec named under **Spec** in the active feature's `spec.md`.
   - **Pre-feature planning.** The coordinator's ticket-planning start and the Architect in Ticket Planning Mode run before a feature folder exists. The Architect creates it, so the "no folder matches, ask" rule does not apply to them.
+  - **Loop Mode.** The coordinator reads, read-only, for every candidate ticket's feature folder, `status.md` and the `severity`, `route` and `status` lines of `notes.md`, plus the frontmatter of `backlog/*.md` and `backlog/archive/*.md`. The "no folder matches, ask" rule does not apply to it there.
 
 ## 4. Project Context
 
@@ -67,8 +69,10 @@ Never stage or commit anything under `.gsd/`.
     ## Commands
     - test: <command>
     - lint: <command>
+    - dev: <command that starts the app locally>
+    - url: <local URL of the running app>
     ```
-    Write `none` for a command the project does not have.
+    Write `none` for a command the project does not have (`dev` and `url` are `none` when the project has no app).
   - `## Workflow options` - which optional parts of the workflow this project uses:
     ```markdown
     ## Workflow options
@@ -98,7 +102,7 @@ Never stage or commit anything under `.gsd/`.
 ```markdown
 # Status: <slug>
 
-stage: planning | plan-review | build | qa | gates | review | ship | done
+stage: planning | plan-review | test-first | build | qa | gates | review | ship | done
 stop: none | deviation | blocker | budget | remediation-approval | findings | ship-approval
 runtimes: <empty, or role=tool pairs, e.g. qa=codex, reviewer=claude>
 ticket: <empty, or the backlog ID this feature implements>
@@ -114,6 +118,7 @@ stop_detail: <empty, or the stop block (Section 9) on the lines below, up to ## 
 
 Rules:
 
+- The stage order is `planning`, `plan-review`, `test-first`, `build`, `qa`, `gates`, `review`, `ship`, `done`. `test-first` and `qa` are skipped when the spec's Protected Behaviors read `None - this work changes no behavior`.
 - Before a role ends its run, it sets `stage` and `stop`, and appends one line to `## History`.
 - The Builder ticks a task only after its `<verify>` passed and its commit exists. The one exception: `<verify>` fails only on a QA-written test that the Builder has raised as a `route: qa` finding (see the Builder's definition).
 - When the Architect appends a phase to the plan, it adds that phase's tasks to `## Tasks` unticked.
@@ -131,6 +136,7 @@ Rules:
 | `## Deviations` | Builder | Where the build departed from the plan, and why |
 | `## Findings` | QA Engineer, Reviewer, gates script, and the Architect for review feedback from people | One entry per finding, in the format of Section 8 |
 | `## Test Ledger` | QA Engineer | Each test, the behavior it protects, its reason, and its failure statement |
+| `## Verification` | QA Engineer | Each `proof: runtime` AC, pass or fail, and its evidence file in `evidence/` |
 | `## Not Tested` | QA Engineer | Behaviors deliberately not tested or left as manual checks, with reasons |
 
 Write an entry only when there is something to record. A build that followed the plan leaves `## Deviations` empty.
@@ -141,7 +147,7 @@ Every problem one role raises for another is a finding in `notes.md`:
 
 ```markdown
 ### F<n> - <one-line title>
-- source: builder | qa | reviewer | gates | user
+- source: builder | qa | reviewer | gates | integrator | user
 - severity: blocker | important | suggestion
 - route: direct | architect | qa | user | none
 - where: <file>:<line>

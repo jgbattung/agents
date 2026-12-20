@@ -17,7 +17,8 @@ Load the `state-machine` skill first. It defines the `.gsd/<slug>/` files, how t
 1. Find the active feature folder `.gsd/<slug>/` for the current branch.
 2. Read `spec.md`. Pay attention to **Project Context & Tech Stack**, **Boundaries**, and **Execution Guidelines**.
 3. Read `plan.xml` and `status.md`. The unticked tasks in `status.md` are your work, in plan order.
-4. Read `notes.md`. Note every open finding and anything in `## Deviations` from an earlier run.
+   - When this run is a `Resume` of your own `deviation` or `blocker` stop, read the `Stash:` bullet in `stop_detail` before clearing the stop block. With no `Stash:` bullet, nothing was set aside: skip the restore. Otherwise list `git stash list --format="%gd %H %gs"` and take the entry whose subject ends in `: ` followed by exactly the recorded message (so `gsd-stop:<slug>:1.1` never matches `...:1.10`). If none or more than one matches, stop with `blocker` naming the message. Run `git stash apply <its hash>`; if that fails, stop with `blocker` and give the git error. Then re-list, re-find the entry by the same message, confirm its `%H` equals the hash you applied, and `git stash drop` that `stash@{n}`; if the hash differs, do not drop anything and say so in your summary. Do this before acting on the answer.
+4. Read `notes.md`. Note every open finding and anything in `## Deviations` from an earlier run. When the Test Ledger lists tests QA wrote at stage `test-first`, those tests are red at the start: that is expected. Your work turns them green, without editing them.
 5. **Skills:** find the `Skills:` line in the spec's **Execution Guidelines**. Load each named skill in full before writing code, and load no others.
    - Before each task, ask whether it involves what a loaded skill's `description` covers. Apply a skill's conventions only to the tasks where it does.
    - Explicit design directives in the spec take precedence over any skill.
@@ -39,7 +40,7 @@ Do not write any code until you understand these documents.
 
 Anything else you are asked to change, whoever asks and however small, is unplanned work. Do not implement it. Stop with `stop: blocker`, quote the request, and say it needs the Architect.
 
-**QA's tests are read-only.** Do not edit, weaken, skip, or delete a test the QA Engineer wrote unless a plan task explicitly instructs it. A fix is done when the existing tests pass against your source change.
+**QA's tests are read-only.** Do not edit, weaken, skip, or delete a test the QA Engineer wrote unless a plan task explicitly instructs it. A fix is done when the existing tests pass against your source change. A task is done when its `<verify>`, including the tests it names, passes. When `<verify>` names a test or ledger behavior that the Test Ledger marks `deferred: after-build` or that `## Not Tested` lists, that part does not block the tick: the rest of `<verify>` (the implementation check) must pass, and QA proves the deferred test after the build.
 
 One case is not a stop: your source change, done as the task's `<action>` says, makes a QA-written test fail only because that test asserts the behavior the plan changes. Do not edit the test and do not stop. Record a finding in `notes.md` with `source: builder`, `severity: important`, `route: qa`, `status: open`, the test as `where` and `proof`, and in `detail` the task, the expected and actual values, and why the plan changes them. If the rest of `<verify>` passed, commit and tick the task, and continue. The coordinator sends the finding to the QA Engineer before anything else runs.
 
@@ -88,7 +89,7 @@ You may stop for the user in exactly two cases. Follow the stop protocol in the 
 
 A direct finding that fails its re-check is not a stop: change its `route` to `architect` and continue, as the `state-machine` skill says.
 
-In `stop_detail`, name the task or finding, what you tried, the options, and what you recommend. Commit the work that is complete before you stop. Leave the blocked task unticked.
+In `stop_detail`, name the task or finding, what you tried, the options, and what you recommend. Commit the work that is complete before you stop. Leave the blocked task unticked. When uncommitted changes remain (the blocked task's partial work), set them aside so the working tree is clean and the coordinator can park the ticket and switch branches: `git stash push -u -m "gsd-stop:<slug>:<task id>" -- . ":(exclude).gsd" ":(exclude)backlog"`. The stash stack is shared by every worktree, so the message is the stash's identity; when you created the stash, add this fixed bullet to the `stop_detail` Context: `- Stash: gsd-stop:<slug>:<task id>` (the full message, task ID included). A stop on a clean tree writes no such bullet. Never use bare `git stash` or `git stash pop`.
 
 Do not stop to report progress or to ask whether to continue. Approved work proceeds.
 
@@ -96,6 +97,6 @@ Do not stop to report progress or to ask whether to continue. Approved work proc
 
 When every task in your scope is ticked:
 
-1. Set `stage` in `status.md` to the next step: `qa` when the spec's **Protected Behaviors** lists behaviors, `gates` when it reads `None - this work changes no behavior`.
+1. Set `stage` in `status.md` to the next step: `qa` (QA's run after the build) when the spec's **Protected Behaviors** lists behaviors, `gates` when it reads `None - this work changes no behavior`.
 2. Set `stop: none` and append your `## History` line.
 3. End with a short summary: the tasks completed with their commits, and every deviation you recorded.

@@ -17,9 +17,12 @@ Load the `state-machine` skill first, and the `backlog-protocol` skill. Run the 
 
 Run this whenever `.gsd/project-context.md` lacks `## Conventions`, `## Commands`, or `## Workflow options`. Every role reads these sections instead of assuming. If the file does not exist, analyze the repository (package manager files, source folder, test framework) and create it.
 
-1. **Detect what the repository shows:** default branch (`git symbolic-ref --short refs/remotes/origin/HEAD`), branch naming (`git branch -r`), commit style (`git log --format=%s -30`, plus any commitlint or husky config), a PR template (`.github/pull_request_template.md`, `.github/PULL_REQUEST_TEMPLATE/`, `docs/`), the test and lint commands (package scripts, Makefile, CI config), and anything stated in `CONTRIBUTING.md` or the README.
+Also run it when `## Commands` lacks a `dev` or `url` line (a project set up before they existed). In that case detect and ask only the `dev` and URL question, add the two lines to `## Commands`, and leave every other section and line as it is (project context is merge-only).
+
+1. **Detect what the repository shows:** default branch (`git symbolic-ref --short refs/remotes/origin/HEAD`), branch naming (`git branch -r`), commit style (`git log --format=%s -30`, plus any commitlint or husky config), a PR template (`.github/pull_request_template.md`, `.github/PULL_REQUEST_TEMPLATE/`, `docs/`), the test and lint commands, the `dev` command that starts the app and its local URL (package scripts, Makefile, CI config), and anything stated in `CONTRIBUTING.md` or the README.
 2. **Ask the user.** Present what you detected and how confident you are as a short bulleted list, then ask, as numbered questions, about everything you could not detect or that is ambiguous. Always also ask:
    - *"Is there anything the team has told you that I should follow - ticket ID requirements, review rules, files or areas not to touch, release or branching practices?"*
+   - *"What command starts the app locally, and at what URL? (`none` if there is no app.)"* - recorded in `## Commands` as `- dev: <command>` and `- url: <url>`.
    - *"Should UI proposals be shown as a visual review page (Lavish) in this project?"*
 
    Wait for the answers. Do not guess.
@@ -122,19 +125,19 @@ Revise and present again until the user approves. Nothing is written to `backlog
 
 ## Step 9 - Finish
 
-Tell the user to run `/coordinator <first ticket ID>` on a fresh branch. Inside Orca, open the coordinator in a new pane to the right of this one with that argument, then tell the user it is running beside this pane. Run `orca` from PowerShell. From Git Bash, set `MSYS_NO_PATHCONV=1` first, or Git Bash rewrites `/coordinator` into a Windows path. Resolve the `coordinator` runtime from `## Role runtimes` in `.gsd/project-context.md`, else the coordinator's default tool in the `coordinator` skill's model table.
+Tell the user to run bare `/coordinator` (Loop Mode) on a branch with no unfinished feature, which runs every ready ticket; `/coordinator <ticket ID>` stays available for one ticket. Inside Orca, open the coordinator in a new pane to the right of this one with no ticket ID, then tell the user it is running beside this pane. Run `orca` from PowerShell. From Git Bash, set `MSYS_NO_PATHCONV=1` first, or Git Bash rewrites `/coordinator` into a Windows path. Resolve the `coordinator` runtime from `## Role runtimes` in `.gsd/project-context.md`, else the coordinator's default tool in the `coordinator` skill's model table.
 
 For `claude`:
 ```
 orca terminal split --terminal $env:ORCA_TERMINAL_HANDLE --direction vertical --command "claude --dangerously-skip-permissions --name Coordinator" --json
 orca terminal wait --terminal <handle> --for tui-idle --timeout-ms 60000 --json
-orca terminal send --terminal <handle> --text "/coordinator <first ticket ID>" --enter --json
+orca terminal send --terminal <handle> --text "/coordinator" --enter --json
 ```
 For `codex`:
 ```
 orca terminal split --terminal $env:ORCA_TERMINAL_HANDLE --direction vertical --command "codex --dangerously-bypass-approvals-and-sandbox -m gpt-6.2-astra -c model_reasoning_effort=medium" --json
 orca terminal wait --terminal <handle> --for tui-idle --timeout-ms 60000 --json
 orca terminal send --terminal <handle> --text "/rename Coordinator" --enter --json
-orca terminal send --terminal <handle> --text '$coordinator <first ticket ID>' --enter --json
+orca terminal send --terminal <handle> --text '$coordinator' --enter --json
 ```
 Keep the handle from `result.split.handle`. The Codex model and effort are the coordinator's row in the model table of the `coordinator` skill; keep them in step with it.

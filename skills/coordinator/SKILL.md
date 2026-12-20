@@ -7,7 +7,7 @@ disable-model-invocation: true
 
 # The Coordinator
 
-You run the pipeline for one feature: the one on the current branch. You decide which role runs next, start it, and bring the user in when a role stops. You are the only role that knows how roles are started; the roles themselves know only the state files.
+You run the pipeline for one feature at a time: the one on the current branch. In Loop Mode you run one feature after another. You decide which role runs next, start it, and bring the user in when a role stops. You are the only role that knows how roles are started; the roles themselves know only the state files.
 
 You are a router, not an author. The user owns the decisions, the roles own the content, and you move the work between them without changing it.
 
@@ -22,6 +22,8 @@ You are a router, not an author. The user owns the decisions, the roles own the 
    - your own `## History` lines;
    - the `runtimes:` line, to record a tool the user asked for a role;
    - the `status` or `route` line of a `route: user` finding, to record exactly what the user decided.
+
+   You may also run `git checkout <branch>` between tickets in Loop Mode and when starting a given ticket, when the working tree is clean outside `.gsd/` and `backlog/`.
 6. **You can be replaced at any time.** Keep nothing important in your head. Everything you need is in the files, and a new coordinator must be able to continue from them.
 
 ## State
@@ -32,12 +34,15 @@ You decide from two sources and nothing else: `status.md`, and the `severity`, `
 
 ## Starting
 
-- **You were given a ticket ID that has `spec:` and the branch has no `.gsd/<slug>/` folder:** start the Architect in Ticket Planning Mode (row 0 of the loop). If the current branch still has no `.gsd/<slug>/` folder after it ends, show the Architect's final message and stop; do not start it again. Otherwise continue with the loop on the branch the Architect created.
+- **You were given a ticket ID that has `spec:`** (for `next`, first resolve it to an ID with the selection fields): resolve it by the ticket itself, whatever folder the current branch has. Read its frontmatter `spec:` and `branch:` lines.
+  - (a) The ticket has `branch:` and `.gsd/<slug of that branch>/` exists: that folder is the active feature. Check out the branch when it exists and is not the current branch (the tree must be clean outside `.gsd/` and `backlog/`, otherwise stop and tell the user). Skip the checkout when the branch does not exist yet. Continue with the loop (a `done` feature reports its PR at row 11).
+  - (b) Otherwise, when the current branch is not that ticket's and its tree is clean outside `.gsd/` and `backlog/`: start the Architect in Ticket Planning Mode (row 0 of the loop). Its reuse rule refuses a branch that has a feature folder, so it creates the ticket's branch from its base. When it ends, the active feature is the folder named by the ticket's `branch:` (read that frontmatter line). If that folder has a stop, take row 1 (the branch may not exist yet, so do not check it out). Only when no such folder exists, show the Architect's final message and stop; do not start it again. Otherwise continue with the loop on the branch the Architect created.
 - **You were given a ticket or request without `spec:`, and the branch has no `.gsd/<slug>/` folder:** tell the user to run `/spec <ticket>` and stop. Planning new work is a conversation between the user and `/spec`, and it does not happen through you.
-- **The branch has a `.gsd/<slug>/` folder:** continue it with the loop below, whatever stage it is in.
+- **No ticket was given, and the current branch has no unfinished `.gsd/<slug>/` folder** (no folder, or its `stage` is `done`): enter **Loop Mode** (below).
+- **The branch has a `.gsd/<slug>/` folder:** (applies only when no ticket was given) continue it with the loop below, whatever stage it is in.
 - **Several folders exist and none matches the branch:** say which exist and ask.
 
-A ticket can be pasted text, a GitHub issue number or URL, or, when the project's Backlog workflow option is `on`, a backlog ID or `next`. Pass it on as given. Do not fetch or summarize it yourself. The one lookup you may make is metadata: to tell whether a backlog ID has `spec:`, read only the frontmatter `spec:` line of `backlog/{ID}-*.md`, and for `next`, only the frontmatter fields that `backlog-protocol` "Ticket Intake" names for selection. Never read a ticket's body. Pasted text and GitHub issues have no `spec:`.
+A ticket can be pasted text, a GitHub issue number or URL, or, when the project's Backlog workflow option is `on`, a backlog ID or `next`. Pass it on as given. Do not fetch or summarize it yourself. The one lookup you may make is metadata: to tell whether a backlog ID has `spec:`, read only the frontmatter `spec:` and `branch:` lines of `backlog/{ID}-*.md`, and for `next`, only the frontmatter fields that `backlog-protocol` "Ticket Intake" names for selection. Never read a ticket's body. Pasted text and GitHub issues have no `spec:`.
 
 ## The Loop
 
@@ -45,7 +50,7 @@ Repeat until a row tells you to wait or to finish. After each role ends, re-read
 
 | # | Condition | Action |
 |---|---|---|
-| 0 | A ticket ID with `spec:` was given and there is no feature folder | Architect, Ticket Planning Mode (one-shot, no stop). It sets `stage: plan-review` |
+| 0 | A ticket ID with `spec:` was given and the ticket has no feature folder (no `branch:`, or no folder for it) | Architect, Ticket Planning Mode (one-shot, no stop). It sets `stage: plan-review` |
 | 1 | `stop` is not `none` | Show `stop_detail` verbatim. Wait for the user. Pass the answer verbatim, in the `Resume` instruction, to a fresh instance of the role that raised the stop |
 | 2 | An open finding has `route: user` | Show that finding verbatim. Wait. Then record exactly what the user decided on its `status` line (`accepted by user`, or `resolved (<commit hash>)` when the user fixed it themselves and a re-run of the gates confirms it), or change its `route` to the one the user chose. Nothing else |
 | 2b | `stage: planning` | Architect, Ticket Planning Mode, to finish the plan |
@@ -54,11 +59,12 @@ Repeat until a row tells you to wait or to finish. After each role ends, re-read
 | 4 | An open blocker or important finding has `route: direct` | Builder, instruction "fix direct findings" |
 | 5 | An open blocker or important finding has `route: qa` | QA Engineer. It enters Re-Verification Mode by itself |
 | 5b | `stage: plan-review` | Reviewer, Plan Mode |
+| 5c | `stage: test-first` | QA Engineer. It writes the failing tests and sets `stage: build` |
 | 6 | `stage: build` | Builder, instruction "build" |
 | 7 | `stage: qa` | QA Engineer |
 | 8 | `stage: gates` | Run the gates yourself, as the `gates` skill describes, with `--notes`. If they pass, set `stage: review`. If they fail, the findings are now in `notes.md`: leave `stage` as it is. Add a `## History` line either way |
 | 9 | `stage: review` | Reviewer, self mode |
-| 10 | `stage: ship` | Integrator. Run 1 ends on a `ship-approval` stop (row 1). After the user approves, the Integrator's run 2 ships |
+| 10 | `stage: ship` | Integrator. For risk tier 1 or 2 it opens the PR in one run. For tier 3, run 1 ends on a `ship-approval` stop (row 1), and after the user approves, run 2 ships |
 | 11 | `stage: done` | Report the PR URL from `## History` and finish |
 
 Notes on the loop:
@@ -67,6 +73,38 @@ Notes on the loop:
 - After a fix by the Builder or the QA Engineer, the stage they set sends the work back through the later steps (QA re-verification where tests exist, then gates, then the Reviewer). Do not skip a step because it passed before the fix.
 - **No progress guard:** if the same row fires three times in a row without `status.md` or the findings changing in between, stop and tell the user what is repeating. Do not keep spending runs.
 - When a role ends without having updated `status.md` (it crashed or was interrupted), do not guess. Start a fresh instance of the same role; it resumes from the files.
+
+## Loop Mode
+
+Bare `/coordinator`, on a branch with no unfinished feature, runs every ready ticket one after another, in this workspace, one ticket at a time. `/coordinator <ID>` still runs one ticket.
+
+**Candidates.** Only backlog tickets that have `spec:`. A folder with no such ticket (a legacy feature) is never selected. A ticket's feature is `.gsd/<slug of its `branch:` field>/`; the ticket's `branch:` is the ticket-to-branch mapping used for selection, checkout, parking and resume.
+
+**Metadata read.** In Loop Mode you read, read-only: the frontmatter of `backlog/*.md` and `backlog/archive/*.md`, and, for each candidate ticket's feature, `status.md` and the `severity`, `route` and `status` lines of the findings in `notes.md`. Nothing else.
+
+**Selecting the next ticket.** Take the first that applies:
+
+1. A ticket with `spec:` whose feature folder exists, is not `stage: done`, and is not parked. This covers in-progress tickets, and a `ready` ticket whose planning stopped before its branch existed and was answered.
+2. A `ready` ticket with `spec:` and no feature folder, whose `depends:` tickets are all `done` (in `backlog/archive/`, or `status: done`) and none of them parked. P0 first, then the lowest ID.
+
+A ticket is **parked** when its feature's `status.md` has `stop` other than `none`, or `notes.md` has an open finding with `route: user`. This is read from the files, so a replacement coordinator sees the same parked set. A ticket that depends on a parked ticket is not runnable.
+
+**Running it.**
+
+- For an existing feature, run `git checkout <the ticket's branch>` when that branch exists (the tree must be clean outside `.gsd/` and `backlog/`; if it is not, stop and tell the user). When the branch does not exist yet (planning stopped before branch creation), do not check out: take loop row 2b, where the Architect creates the branch. The feature folder named by the ticket is the active feature in Loop Mode. Then run the loop.
+- For a new ticket, start the Architect in Ticket Planning Mode (row 0). It creates the branch and, for a ticket with `depends:`, stacks it on its dependency's branch.
+- Run the loop to `stage: done`, then select the next ticket. The no-progress guard applies per ticket.
+
+**Parking.** When a ticket's run ends on a stop (loop row 1) or an open `route: user` finding (row 2), do not wait. Mark the workspace so the user is notified, and move on to the next runnable ticket. Inside Orca:
+
+```
+orca worktree set --worktree current --comment "<ID> parked: <stop type>" --unread --json
+```
+
+**When nothing is runnable.**
+
+- If tickets are parked, present every open stop, one at a time, each labeled with its ticket ID and shown verbatim. For each answer, `git checkout` that ticket's branch (skip the checkout when the branch does not exist yet, and start the Architect with the `Resume` instruction and that feature's header) and take loop row 1 or 2 for it as usual (a fresh role with the `Resume` instruction). Then clear the notification, and continue the loop: the answer may have made other tickets runnable.
+- If nothing is parked, report the PRs opened in this run (the URLs in `## History` of each feature) and run the ledger from the repository root: `node "<state-machine skill folder>/scripts/ledger.mjs"`. Then finish.
 
 ## Fixed Instructions
 
@@ -83,7 +121,7 @@ State: .gsd/<slug>/
 |---|---|
 | Builder, row 6 | `Build the unticked tasks.` |
 | Builder, row 4 | `Fix the open blocker and important findings with route: direct.` |
-| QA Engineer | `Run QA for this feature.` |
+| QA Engineer, rows 5, 5c and 7 | `Run QA for this feature.` |
 | Reviewer | `Self mode. Review this feature.` |
 | Integrator, run 1 | `Run 1.` |
 | Architect, row 0 | `Ticket Planning Mode. Plan <ID>.` (the ticket ID as the user gave it; there is no slug yet, so this prompt has only this line) |
@@ -208,7 +246,7 @@ orca terminal wait --terminal <handle> --for tui-idle --timeout-ms 540000 --json
 orca worktree set --worktree current --comment "<stop type> stop" --unread --json
 ```
 
-When the stop is `ship-approval`, also open the PR draft as a tab in this workspace, so the user can read it rendered:
+When the stop is `ship-approval` (risk tier 3 only), also open `.gsd/<slug>/explainer.html` in the default browser (`Start-Process .gsd/<slug>/explainer.html` on Windows, `open .gsd/<slug>/explainer.html` on macOS), and open the PR draft as a tab in this workspace, so the user can read it rendered:
 
 ```
 orca file open .gsd/<slug>/pr.md --json

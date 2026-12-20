@@ -8,7 +8,7 @@ The workflow is built on three rules:
 
 1. **Every role works in its own session.** No single context holds the whole feature.
 2. **Roles hand off through files, never through a summary.** The files in `.gsd/` are the shared source of truth.
-3. **You own the decisions.** You approve the spec, you rule on exceptions, and nothing leaves your machine until you approve it.
+3. **You own the decisions.** You approve the spec, you rule on exceptions, and you merge every PR: nothing ships to `main` without you.
 
 The repository can live at any path. It is installed into the tools that use it by a script (see **Setup**).
 
@@ -22,9 +22,9 @@ The repository can live at any path. It is installed into the tools that use it 
 | **Architect** | `/architect` | Plans each ticket from the approved spec, with no questions to you (Ticket Planning Mode). Also plans fixes that change the spec, and investigates failed builds. | `.gsd/` only |
 | **Coordinator** | `/coordinator` | Runs the plan through the roles below and brings you in only at a stop. It routes; it never writes content or answers for you. | Status lines only |
 | **Builder** | run by the coordinator | Implements the plan's tasks, one atomic commit each. Builds only what was planned. | Source code |
-| **QA Engineer** | run by the coordinator | Writes the smallest set of tests that protects what the feature changed. Never edits source. | Tests only |
+| **QA Engineer** | run by the coordinator | Writes the failing tests before the Builder builds (test-first), then after the build confirms they pass and verifies the running app (Verify). Never edits source. | Tests, and evidence under `.gsd/` |
 | **Reviewer** | run by the coordinator, or `/reviewer` | Reviews a spec and each ticket's plan before the build (Plan Mode), the finished branch against its spec, and another developer's PR against its ticket. | Review files only |
-| **Integrator** | run by the coordinator | Runs the gates, drafts the PR, and after you approve, pushes and opens it. | The PR draft only |
+| **Integrator** | run by the coordinator | Runs the gates and drafts the PR. For risk tier 1 or 2 it pushes and opens the PR in the same run; for tier 3 it writes an explainer page and waits for your approval first. | The PR draft and explainer only |
 
 `/builder`, `/qa`, and `/integrator` also exist for running a single role by hand.
 
@@ -39,14 +39,17 @@ you ── idea, PRD, bug ──> /spec ── interview ──> Reviewer (Plan 
                                                                               │
 /coordinator <ticket> ──> Architect (plans the ticket) ──> Reviewer (Plan Mode, the plan)
                                                                               │
-Coordinator ──> Builder ──> QA ──> gates ──> Reviewer ──> Integrator ── PR draft ──> you approve   (gate 3)
-                   ^                             │                                        │
-                   └──── fixes, routed by rule ──┘                                   push + PR
+Coordinator ──> QA (test-first) ──> Builder ──> QA (after build + Verify) ──> gates ──> Reviewer ──> Integrator
+                                          ^                                          │              │
+                                          └──────── fixes, routed by rule ───────────┘     tier 1 or 2: push + PR
+                                                                                           tier 3: PR draft ──> you approve  (gate 3)
 
                     a role may stop on an exception ──> you decide                           (gate 2)
 ```
 
-`/spec` runs once per feature or epic. Each ticket then runs through `/coordinator <ticket ID>`. A ticket or request without a spec gets "run `/spec`".
+`/spec` runs once per feature or epic. Each ticket then runs through `/coordinator <ticket ID>`, or bare `/coordinator` runs every ready ticket (see **The Loop**). A ticket or request without a spec gets "run `/spec`".
+
+Per ticket, the stages run in this order: `plan-review`, `test-first`, `build`, `qa`, `gates`, `review`, `ship`, `done`. In **test-first**, QA writes tests through public interfaces and confirms each fails for the stated reason (an assertion on the missing behavior); the Builder then turns them green without editing them. After the build, QA confirms they pass, fills gaps, and runs **Verify**. `test-first` and `qa` are skipped when the spec's Protected Behaviors read `None - this work changes no behavior`.
 
 ### The three gates
 
@@ -54,7 +57,7 @@ Coordinator ──> Builder ──> QA ──> gates ──> Reviewer ──> In
 |---|---|---|
 | **1. Spec approval** | Once per feature, before any ticket is written | The objectives, the acceptance criteria and how each is proved, the boundaries (Always, Ask, Never), the decisions made for later roles, the tickets with their risk tier and dependencies, and the **Protected Behaviors** of each ticket (the test budget) |
 | **2. Exceptions** | Only when something leaves what you approved | An Ask boundary, a build deviation or blocker, a fix that changes an acceptance criterion or an existing protected behavior, a listed behavior that cannot be tested, a finding still open after the third review, a finding that came back after its fix |
-| **3. Ship approval** | Before anything is pushed | The PR title and description, and the commits going out |
+| **3. Ship approval** | Before anything is pushed, for risk tier 3 only | The PR title and description, the commits going out, and the `explainer.html` page. Tiers 1 and 2 open the PR without a stop. You always merge yourself |
 
 Roles do not stop to report progress or to re-confirm approved work.
 
@@ -243,6 +246,24 @@ Out of scope for this repository, so expect to rebuild or skip them:
 
 ---
 
+## Verify
+
+When the spec has acceptance criteria tagged `proof: runtime`, QA's run after the build starts the app with the `dev` command from `## Commands` in `.gsd/project-context.md` (with `url`, the local address; `/spec` asks for both during project setup, `none` for a project with no app). It exercises each runtime criterion through Playwright, or through Orca's browser inside Orca, guided by `FEATURE_MAP.md` at the repository root when the project has one (a map of its routes and screens). For each criterion it saves a screenshot and the console errors to `.gsd/<slug>/evidence/` (never committed) and records pass or fail under `## Verification` in `notes.md`. The PR lists the results; GitHub has no way to attach the images, so the evidence stays local. A failed criterion is a defect routed to the Architect. An app that cannot start, or a missing `dev` command, is routed to you as an environment problem, and the ticket is parked.
+
+## The Loop
+
+Bare `/coordinator`, on a branch with no unfinished feature, runs tickets one at a time in the current workspace:
+
+- **Selection:** unfinished in-progress features first, then `ready` tickets that have a `spec:` and whose `depends:` tickets are all `done`, P0 first, lowest ID next. Each ticket runs to `done`, then the next is picked. `/coordinator <ID>` still runs a single ticket.
+- **Stacking:** a ticket that depends on another is planned on its dependency's branch, and its PR targets that branch. Limit: when you squash-merge the lower PR, the stacked branch must be rebased onto `main` before it merges. Nothing rebases it for you.
+- **Parking:** a ticket that ends on a stop or an open finding for you is parked, the workspace is marked with a notification naming the ticket and the stop, and the loop moves on. Tickets that depend on a parked ticket wait. A Builder that stops sets its unfinished work aside in a named stash, so the loop can switch branches, and restores it when the stop is answered.
+- **Batched stops:** when nothing is runnable, the coordinator shows every open stop, one at a time, each labeled with its ticket ID. Each answer resumes that ticket on its own branch, and the loop continues.
+- **Finish:** when nothing is runnable and nothing is parked, it reports the PRs opened in this run and runs the ledger.
+
+After the spec is approved, your only actions are merging PRs and answering the batched stops.
+
+---
+
 ## Quick Start
 
 1. Complete **Setup**.
@@ -251,11 +272,11 @@ Out of scope for this repository, so expect to rebuild or skip them:
    /spec <idea, PRD path, GitHub issue, bug, or backlog ID>
    ```
 3. Answer the interview rounds, then approve the spec. `/spec` writes the epic spec to `.gsd/specs/` and the tickets to `backlog/`.
-4. Run the pipeline for the first ticket (inside Orca, `/spec` opens the coordinator for you, to its right):
+4. Run the pipeline for every ready ticket (inside Orca, `/spec` opens the coordinator for you, to its right). Use `/coordinator <ticket ID>` to run one ticket:
    ```
-   /coordinator <ticket ID>
+   /coordinator
    ```
-5. Answer the stops as they come. The last one is the PR draft.
+5. Answer the stops as they come. For a risk tier 3 ticket the last one is the PR draft; for tiers 1 and 2 the PR opens by itself. Merge the PRs yourself.
 
 To review someone else's PR, check out their branch and run `/reviewer <PR number> <acceptance criteria>`.
 
@@ -307,11 +328,11 @@ Known limits:
 
 Each new workspace then gets `.gsd` as a link to the primary checkout's folder (a junction on Windows). Removing a workspace leaves the primary folder intact.
 
-**Run a ticket.** Create a workspace for the feature in Orca, open a Claude Code terminal in it, and run `/spec <request>`. After you approve the spec, `/spec` opens the coordinator in a new pane to its right, with the first ticket. Each further ticket gets its own workspace and `/coordinator <ticket ID>`. The coordinator opens each role in a pane below itself and closes that pane when the role finishes. Each pane's Claude session is named after its role (Coordinator, Builder, QA, Reviewer, Integrator, Architect), which becomes its terminal title. Starting with `/coordinator <ticket>` for a ticket without a spec tells you to run `/spec` instead. A stop marks the workspace unread with a comment, which fires a system notification.
+**Run a ticket.** Create a workspace for the feature in Orca, open a Claude Code terminal in it, and run `/spec <request>`. After you approve the spec, `/spec` opens the coordinator loop in a new pane to its right, which runs the tickets one at a time in that workspace. The coordinator opens each role in a pane below itself and closes that pane when the role finishes. Each pane's Claude session is named after its role (Coordinator, Builder, QA, Reviewer, Integrator, Architect), which becomes its terminal title. Starting with `/coordinator <ticket>` for a ticket without a spec tells you to run `/spec` instead. A stop marks the workspace unread with a comment, which fires a system notification.
 
 **The Orca UI and the three gates.**
 - **Spec approval** happens in the `/spec` pane.
-- **Before ship approval,** review the branch's diff in Orca and annotate the lines you want changed. A change you ask for there is unplanned work: send the annotations to the Architect, not to the Builder, so it is planned like any other fix. The coordinator also opens the PR draft (`.gsd/<slug>/pr.md`) as a tab in the workspace, where you can read it rendered or edit it before you answer. Then answer the ship-approval stop.
+- **Before ship approval (risk tier 3),** review the branch's diff in Orca and annotate the lines you want changed. A change you ask for there is unplanned work: send the annotations to the Architect, not to the Builder, so it is planned like any other fix. The coordinator also opens the PR draft (`.gsd/<slug>/pr.md`) as a tab in the workspace, where you can read it rendered or edit it before you answer, and opens `.gsd/<slug>/explainer.html` in your default browser. Then answer the ship-approval stop.
 - **After the build,** use Design Mode in Orca's browser to point at UI elements you want adjusted. Those adjustments are unplanned work too, and go to the Architect the same way.
 
 ---
