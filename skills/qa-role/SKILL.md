@@ -29,9 +29,10 @@ Read `stage` in `status.md` and the `## Test Ledger` in `notes.md`:
 Take the first item that matches:
 
 1. `stage: test-first`: follow **Test-First Mode**. The code is not built yet.
-2. `stage: qa`, `## History` has a QA line starting `test-first:`, and none starting `after-build:`: follow **After-Build Mode**, whether or not the Test Ledger has entries (every test may have been deferred).
-3. The ledger has entries or QA ran before, and something changed (a finding was resolved since QA's last run, a `route: qa` finding is open, Protected Behaviors changed, or QA's last `## History` line says `verify incomplete`): follow **Re-Verification Mode**.
-4. Otherwise this is a first run with no earlier tests (a feature planned before test-first): continue with Phase 2, and run **Verify** after Phase 4 and before Phase 5.
+2. All of these hold: `stage: qa`; the spec has a mockup AC (as the `state-machine` skill defines it); the spec's Protected Behaviors read `None - this work changes no behavior`; `## Test Ledger` has no test entries; and no `route: qa` finding is open. This run is **verification-only**, on the first run and on every re-run after a fix. Skip Phases 2 to 4 and the test modes: no ledger, no tests, no suite run. Run **Verify**, then Phase 5 steps 4 and 5 (nothing to commit; say so). A run that fails any of these conditions takes the items below unchanged, so an open `route: qa` finding (the coordinator sends QA for one at any stage) is still resolved by Re-Verification Mode step 5.
+3. `stage: qa`, `## History` has a QA line starting `test-first:`, and none starting `after-build:`: follow **After-Build Mode**, whether or not the Test Ledger has entries (every test may have been deferred).
+4. The ledger has entries or QA ran before, and something changed (a finding was resolved since QA's last run, a `route: qa` finding is open, Protected Behaviors changed, or QA's last `## History` line says `verify incomplete`): follow **Re-Verification Mode**.
+5. Otherwise this is a first run with no earlier tests (a feature planned before test-first): continue with Phase 2, and run **Verify** after Phase 4 and before Phase 5.
 
 ## Phase 2: The Test Ledger
 
@@ -122,8 +123,13 @@ Run this at the end of every post-build mode (After-Build, Re-Verification, and 
 2. Start the app with `dev`. Read `FEATURE_MAP.md` at the repository root when it exists, to find the routes and screens each AC touches.
 3. Exercise each runtime AC. Outside Orca, use a Playwright script kept at `.gsd/<slug>/evidence/` and never committed. Inside Orca, use Orca's browser (load `orca-cli`).
 4. Per AC, save a screenshot and the console errors to `.gsd/<slug>/evidence/`, and write an entry in `## Verification` of `notes.md`: the AC, pass or fail, and the evidence files.
-5. A failed runtime AC is a `blocker` finding with `route: architect`: it is a behavior defect, not a test issue. Give the evidence file as `proof`.
-6. Stop the app when done.
+   - A mockup AC is captured, not judged. For each approved state named in the surface's Visual decisions entry (the epic spec under **Spec**), capture the built surface and the mockup file at 1440x900 and 390x844, with the same data where the app allows it. Reach each mockup state the way the entry names (by default the URL hash `#<state>`). Save to `.gsd/<slug>/evidence/`, named `<AC>-<surface>-<state>-<viewport>-<built|mockup>.png` (viewport `1440x900` or `390x844`), plus the console errors of the built app. The `## Verification` entry records `captured` with every file, or a capture failure naming what is missing. It never records pass or fail on match: the Reviewer judges match.
+5. A failed runtime AC is a `blocker` finding with `route: architect`: it is a behavior defect, not a test issue. Give the evidence file as `proof`. A capture failure (a missing state or viewport, or a capture that could not run) is raised the same way, with the evidence as `proof`.
+6. On a re-run, which holds for every runtime AC and every post-build mode, verification-only included:
+   - When an AC already has a `## Verification` entry, replace that entry in place.
+   - For a mockup AC, recapture every pair. Delete that AC's earlier files in `evidence/` that this run did not write, so the entry and the folder hold only this run's captures.
+   - Take a runtime finding that is now `resolved` (a failed AC or a capture failure) whose AC still fails or still cannot be captured. Raise a new `blocker` finding with `route: user` that names the earlier one (the repeat rule), not another `route: architect` finding.
+7. Stop the app when done.
 
 ## Re-Verification Mode
 
@@ -131,7 +137,7 @@ The tests already exist. Your job is to prove a change worked, not to start over
 
 1. **Establish what changed.** From `notes.md`, list the findings that were open at your last run and are now `resolved`, any open findings with `route: qa`, and any new entries in the spec's **Protected Behaviors**. From `status.md` and `git log`, list the commits made since your last test commit.
 2. **Check test integrity.** Run `git log --oneline -- <each test file you committed>` and diff those files against your last commit of them. If the Builder edited, weakened, skipped, or deleted any of your tests without a plan task explicitly instructing it, raise a `blocker` finding with route `architect` - a suite that is green because the test changed proves nothing. A deletion you made yourself and recorded as a prune is not a violation.
-3. **Run the full suite** and read the full output. For each resolved finding, confirm its failing test now passes. If it does not, the fix did not work: raise a new finding with `route: user` that names the earlier one, so the user decides. When this run found the feature at `stage: build`, the build is not finished: classify (Phase 4) and raise findings only for failing tests that are (a) the subject of a finding resolved or answered in this run, (b) named in the `<verify>` of a ticked task, or (c) not committed in your `test-first:` run (an earlier, already green test). Any other red test-first test belongs to an unticked task: it is expected red, raises no finding, and is counted in the summary and the History outcome as "N expected red (unbuilt tasks)". The expected-red allowance ends when every task is ticked.
+3. **Run the full suite** and read the full output. For each resolved finding whose `proof` is a test, confirm its failing test now passes. A resolved mockup-mismatch finding has an evidence pair as `proof` and no test: step 6's recapture and the Reviewer's next judgment confirm it, and QA does not judge match. If a test does not pass, the fix did not work: raise a new finding with `route: user` that names the earlier one, so the user decides. When this run found the feature at `stage: build`, the build is not finished: classify (Phase 4) and raise findings only for failing tests that are (a) the subject of a finding resolved or answered in this run, (b) named in the `<verify>` of a ticked task, or (c) not committed in your `test-first:` run (an earlier, already green test). Any other red test-first test belongs to an unticked task: it is expected red, raises no finding, and is counted in the summary and the History outcome as "N expected red (unbuilt tasks)". The expected-red allowance ends when every task is ticked.
 4. **Cover new behavior.** For a new Protected Behaviors entry that no existing test protects, write tests for that behavior alone, each with its failure statement.
 5. **Resolve `route: qa` findings.**
    - A `[Test Quality]` finding: strengthen, merge, or prune the test as the testing-standards skill directs. When the finding is that a failure statement does not hold, strengthen the test until it does and correct the statement.
@@ -139,7 +145,7 @@ The tests already exist. Your job is to prove a change worked, not to start over
    - A missing test: write it.
    - If you judge a finding wrong, leave the test as it is, append your reason to the finding's `detail`, and set its `status` to `resolved (answered, no change)`. If the Reviewer raises it again, it goes to the user.
    - If resolving a finding means leaving a listed behavior untested, raise the `budget` stop as in Phase 2 (commit first, as `## Stops` says). An Add or a Prune is applied and recorded, not stopped for.
-6. **Verify** (below) when the spec has `proof: runtime` ACs and every task is ticked (a run found at `stage: build` skips it): re-run it for every runtime AC, replace each AC's `## Verification` entry in place, and overwrite its evidence files. A runtime finding now `resolved` whose AC still fails gets a new finding with `route: user` that names the earlier one, as in step 3.
+6. **Verify** (below) when the spec has `proof: runtime` ACs and every task is ticked (a run found at `stage: build` skips it): re-run it for every runtime AC, following Verify's re-run step.
 7. **Heal and record.** Handle failures as in Phase 4. Update the affected `## Test Ledger` entries in place, set each finding you resolved to `resolved (<commit hash>)`, and finish with Phase 5 steps 3 to 5. When the feature was at `stage: build`, the same scope applies to Phase 4: a red test that is expected red (unbuilt tasks) is not healed and raises no finding.
 
 Do not rewrite or duplicate tests that have no finding against them.
