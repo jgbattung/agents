@@ -23,7 +23,7 @@ The repository can live at any path. It is installed into the tools that use it 
 | **Coordinator** | `/coordinator` | Runs the plan through the roles below and brings you in only at a stop. It routes; it never writes content or answers for you. | Status lines only |
 | **Builder** | run by the coordinator | Implements the plan's tasks, one atomic commit each. Builds only what was planned. | Source code |
 | **QA Engineer** | run by the coordinator | Writes the failing tests before the Builder builds (test-first), then after the build confirms they pass and verifies the running app (Verify). Never edits source. | Tests, and evidence under `.gsd/` |
-| **Reviewer** | run by the coordinator, or `/reviewer` | Reviews a spec and each ticket's plan before the build (Plan Mode), the finished branch against its spec, and another developer's PR against its ticket. | Review files only |
+| **Reviewer** | run by the coordinator, or `/reviewer` | Reviews a spec and each ticket's plan before the build (Plan Mode), the finished branch against its spec, and another developer's PR against its ticket. On an epic spec, Plan Mode flags any decision deferred to a later role and, with Visual alignment on, a non-small UI surface missing its Visual decisions entry or mockup, and a small-addition exception that does not meet the definition. | Review files only |
 | **Integrator** | run by the coordinator | Runs the gates and drafts the PR. For risk tier 1 or 2 it pushes and opens the PR in the same run; for tier 3 it writes an explainer page and waits for your approval first. | The PR draft and explainer only |
 
 `/builder`, `/qa`, and `/integrator` also exist for running a single role by hand.
@@ -126,7 +126,7 @@ Git records what changed. These files record only what git cannot: what was appr
 
 | Option | What it turns on |
 |---|---|
-| **Visual alignment** | For UI work, `/spec` runs a `lavish` review round with a proposed mockup for each surface that is not a small addition, and records the approved mockups in `.gsd/specs/<spec-slug>/` and in the spec's Visual decisions. |
+| **Visual alignment** | For UI work, `/spec` runs a `lavish` review round with a proposed mockup for each surface that is not a small addition, and records the approved mockups in `.gsd/specs/<spec-slug>/` and in the spec's Visual decisions. The Reviewer's Plan Mode checks the spec's Visual decisions and small-addition exceptions against the definition in `lavish/spec-questions.md`. |
 | **Backlog** | The `backlog/` folder, `roadmap-generator`, and the Notion mirror. `/spec` turns it on, because it writes tickets there. The coordinator accepts a ticket ID or `next`, and the Integrator closes the item when its PR opens. |
 
 ### On demand
