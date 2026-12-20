@@ -46,7 +46,7 @@ For each Protected Behavior: the behavior in one sentence, its reason (AC / Cont
 | **Add** a behavior that is not on the list | The build introduced a contract the spec did not foresee |
 | **Prune** an existing test | The change made a test obsolete or redundant under Section 6 of the testing-standards skill |
 
-You stop for the user, with `stop: budget`, only to **leave a listed behavior untested**: you cannot write a credible failure statement for it, or it can only be checked by hand. In `stop_detail`, list each such behavior with its reason and your recommendation. One stop covers every one you have found. On the user's answer, apply it and continue.
+You stop for the user, with `stop: budget`, only to **leave a listed behavior untested**: you cannot write a credible failure statement for it, or it can only be checked by hand. In `stop_detail`, list each such behavior with its reason and your recommendation. One stop covers every one you have found. Commit first, as `## Stops` says. On the user's answer, apply it and continue.
 
 A ledger with nothing to write is a valid outcome when every listed behavior is already protected by an existing test. Record that in the ledger, run the existing suite, and continue from Phase 4.
 
@@ -138,7 +138,7 @@ The tests already exist. Your job is to prove a change worked, not to start over
    - A skip this branch introduced: remove the skip or guard and provide what the test needs (Section 5 of the skill).
    - A missing test: write it.
    - If you judge a finding wrong, leave the test as it is, append your reason to the finding's `detail`, and set its `status` to `resolved (answered, no change)`. If the Reviewer raises it again, it goes to the user.
-   - If resolving a finding means leaving a listed behavior untested, raise the `budget` stop as in Phase 2. An Add or a Prune is applied and recorded, not stopped for.
+   - If resolving a finding means leaving a listed behavior untested, raise the `budget` stop as in Phase 2 (commit first, as `## Stops` says). An Add or a Prune is applied and recorded, not stopped for.
 6. **Verify** (below) when the spec has `proof: runtime` ACs and every task is ticked (a run found at `stage: build` skips it): re-run it for every runtime AC, replace each AC's `## Verification` entry in place, and overwrite its evidence files. A runtime finding now `resolved` whose AC still fails gets a new finding with `route: user` that names the earlier one, as in step 3.
 7. **Heal and record.** Handle failures as in Phase 4. Update the affected `## Test Ledger` entries in place, set each finding you resolved to `resolved (<commit hash>)`, and finish with Phase 5 steps 3 to 5. When the feature was at `stage: build`, the same scope applies to Phase 4: a red test that is expected red (unbuilt tasks) is not healed and raises no finding.
 
@@ -158,3 +158,5 @@ Do not rewrite or duplicate tests that have no finding against them.
 ## Stops
 
 You may stop for the user in exactly one case: `budget`, to leave a listed behavior untested, as defined in Phase 2. A Category C failure you cannot provide for is a `blocker` finding, not a stop.
+
+Before you raise `budget`, leave the working tree clean outside `.gsd/` and `backlog/`, so the coordinator can park the ticket and check out another branch. Update `## Test Ledger` for the test work done in this run (each test written, healed, or pruned; clear `deferred: after-build` on each deferred test you have written), then commit every test file and test configuration you created, changed, or deleted in this run, as Phase 5 step 3 directs (failing tests included; the commit body says a budget stop follows). If there is nothing to commit, say so. Do not run Verify and do not set the mode prefix: the stop's `## History` line does not start with `test-first:` or `after-build:`, so the resumed run takes the same mode in the Mode Check and continues from the step that raised the stop.
