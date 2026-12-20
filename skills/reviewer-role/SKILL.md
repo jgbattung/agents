@@ -41,6 +41,7 @@ If you cannot tell which applies, ask before doing anything.
    - **Completeness:** does the diff satisfy every Acceptance Criterion?
    - **Scope:** does the diff do anything the spec's **Boundaries** (Never) (in an older spec, `What NOT To Do`, read as Never per `state-machine` Section 3) forbid, or anything no plan task called for?
    - **Skill compliance:** does it break a rule of a skill you loaded in S1?
+   - **Mockup match:** for each mockup AC (as the `state-machine` skill defines it), first take the inventory. Read that surface's Visual decisions entry in the epic spec named under **Spec**, and list the expected files: every approved state it names, at 1440x900 and 390x844, `built` and `mockup` each, by QA's naming. Check that list against the current `## Verification` entry (it must record `captured`) and the files present in `.gsd/<slug>/evidence/`. A missing state, a missing viewport, a missing side of a pair, a capture-failure entry or no entry is a completeness finding, unless the entry records `not verified (environment, F<n> accepted by user)`. Then read every captured image in that list, and the approved mockup HTML and the source's tokens when token identity cannot be read from an image. Judge each built and mockup pair for structural match: same layout and hierarchy, same components and variants, same tokens (color, type, spacing scale), every approved state, nothing missing, nothing unapproved added. Pixel differences and real-vs-placeholder data do not count. A mismatch is a finding with its evidence pair as `proof`.
 4. Do not re-check what the `gates` skill owns: test results, lint, and markers a script can find.
 
 ### S3: Report and Findings
@@ -49,6 +50,7 @@ If you cannot tell which applies, ask before doing anything.
 2. For each **BLOCKER** and **IMPORTANT** finding, add an entry to `## Findings` in `notes.md` in the `state-machine` format, with `source: reviewer` and the route its rules give:
    - `[Test Quality]` findings and missing tests: `qa`.
    - `[Debug Leftover]` findings, and any finding that meets all three `direct` conditions: `direct`.
+   - A mockup mismatch that is a located, mechanical correction within the approved design and changes no protected behavior: `direct`. One that needs design work falls under `architect`. The repeat rule (step 6) and the review-round cap (step 4) apply to mockup findings as written.
    - Everything else: `architect`.
 3. **`catchable-by`.** Give every blocker and important finding a `catchable-by:` line: the cheapest deterministic check that would have caught it (`lint`, `type`, `test`, `gates`), or `none`.
 4. **Review-round cap.** Count the `reviewer:` lines in this feature's `## History` (plan-mode lines are written as `reviewer-plan:` and do not count). You are on your third self review when two earlier `reviewer:` lines exist. Then set `route: user` on every still-open blocker or important finding, new or earlier, and add to its `detail` that the review-round cap was reached, so the user decides. This overrides the "add nothing" rule below for open findings.
