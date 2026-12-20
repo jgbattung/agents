@@ -23,7 +23,7 @@ You are a router, not an author. The user owns the decisions, the roles own the 
    - the `runtimes:` line, to record a tool the user asked for a role;
    - the `status` or `route` line of a `route: user` finding, to record exactly what the user decided.
 
-   You may also run `git checkout <branch>` between tickets in Loop Mode, when the working tree is clean outside `.gsd/` and `backlog/`.
+   You may also run `git checkout <branch>` between tickets in Loop Mode and when starting a given ticket, when the working tree is clean outside `.gsd/` and `backlog/`.
 6. **You can be replaced at any time.** Keep nothing important in your head. Everything you need is in the files, and a new coordinator must be able to continue from them.
 
 ## State
@@ -34,13 +34,15 @@ You decide from two sources and nothing else: `status.md`, and the `severity`, `
 
 ## Starting
 
-- **You were given a ticket ID that has `spec:` and the branch has no `.gsd/<slug>/` folder:** start the Architect in Ticket Planning Mode (row 0 of the loop). When it ends, the active feature is the folder named by the ticket's `branch:` (read that frontmatter line). If that folder has a stop, take row 1 (the branch may not exist yet, so do not check it out). Only when no such folder exists, show the Architect's final message and stop; do not start it again. Otherwise continue with the loop on the branch the Architect created.
+- **You were given a ticket ID that has `spec:`** (for `next`, first resolve it to an ID with the selection fields): resolve it by the ticket itself, whatever folder the current branch has. Read its frontmatter `spec:` and `branch:` lines.
+  - (a) The ticket has `branch:` and `.gsd/<slug of that branch>/` exists: that folder is the active feature. Check out the branch when it exists and is not the current branch (the tree must be clean outside `.gsd/` and `backlog/`, otherwise stop and tell the user). Skip the checkout when the branch does not exist yet. Continue with the loop (a `done` feature reports its PR at row 11).
+  - (b) Otherwise, when the current branch is not that ticket's and its tree is clean outside `.gsd/` and `backlog/`: start the Architect in Ticket Planning Mode (row 0 of the loop). Its reuse rule refuses a branch that has a feature folder, so it creates the ticket's branch from its base. When it ends, the active feature is the folder named by the ticket's `branch:` (read that frontmatter line). If that folder has a stop, take row 1 (the branch may not exist yet, so do not check it out). Only when no such folder exists, show the Architect's final message and stop; do not start it again. Otherwise continue with the loop on the branch the Architect created.
 - **You were given a ticket or request without `spec:`, and the branch has no `.gsd/<slug>/` folder:** tell the user to run `/spec <ticket>` and stop. Planning new work is a conversation between the user and `/spec`, and it does not happen through you.
 - **No ticket was given, and the current branch has no unfinished `.gsd/<slug>/` folder** (no folder, or its `stage` is `done`): enter **Loop Mode** (below).
-- **The branch has a `.gsd/<slug>/` folder:** continue it with the loop below, whatever stage it is in.
+- **The branch has a `.gsd/<slug>/` folder:** (applies only when no ticket was given) continue it with the loop below, whatever stage it is in.
 - **Several folders exist and none matches the branch:** say which exist and ask.
 
-A ticket can be pasted text, a GitHub issue number or URL, or, when the project's Backlog workflow option is `on`, a backlog ID or `next`. Pass it on as given. Do not fetch or summarize it yourself. The one lookup you may make is metadata: to tell whether a backlog ID has `spec:`, read only the frontmatter `spec:` line of `backlog/{ID}-*.md`, and for `next`, only the frontmatter fields that `backlog-protocol` "Ticket Intake" names for selection. Never read a ticket's body. Pasted text and GitHub issues have no `spec:`.
+A ticket can be pasted text, a GitHub issue number or URL, or, when the project's Backlog workflow option is `on`, a backlog ID or `next`. Pass it on as given. Do not fetch or summarize it yourself. The one lookup you may make is metadata: to tell whether a backlog ID has `spec:`, read only the frontmatter `spec:` and `branch:` lines of `backlog/{ID}-*.md`, and for `next`, only the frontmatter fields that `backlog-protocol` "Ticket Intake" names for selection. Never read a ticket's body. Pasted text and GitHub issues have no `spec:`.
 
 ## The Loop
 
@@ -48,7 +50,7 @@ Repeat until a row tells you to wait or to finish. After each role ends, re-read
 
 | # | Condition | Action |
 |---|---|---|
-| 0 | A ticket ID with `spec:` was given and there is no feature folder | Architect, Ticket Planning Mode (one-shot, no stop). It sets `stage: plan-review` |
+| 0 | A ticket ID with `spec:` was given and the ticket has no feature folder (no `branch:`, or no folder for it) | Architect, Ticket Planning Mode (one-shot, no stop). It sets `stage: plan-review` |
 | 1 | `stop` is not `none` | Show `stop_detail` verbatim. Wait for the user. Pass the answer verbatim, in the `Resume` instruction, to a fresh instance of the role that raised the stop |
 | 2 | An open finding has `route: user` | Show that finding verbatim. Wait. Then record exactly what the user decided on its `status` line (`accepted by user`, or `resolved (<commit hash>)` when the user fixed it themselves and a re-run of the gates confirms it), or change its `route` to the one the user chose. Nothing else |
 | 2b | `stage: planning` | Architect, Ticket Planning Mode, to finish the plan |
