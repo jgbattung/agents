@@ -74,15 +74,18 @@ Settle every open decision now, so no one asks the user again later.
 
 ## Step 5 - Draft
 
-If `.gsd/specs/<spec-slug>.md` already exists, it is an approved spec that tickets may name: never overwrite or edit it. Choose a distinct slug and tell the user which existing spec the new one differs from. Write the epic spec as a draft to `.gsd/specs/<spec-slug>.draft.md` (kebab-case slug of the feature or epic), with these sections:
+Use the slug chosen in Step 4 (item 6) if one was chosen; otherwise choose one now (kebab-case), valid only when neither `.gsd/specs/<spec-slug>.md` nor `.gsd/specs/<spec-slug>/` exists, else choose a distinct one and tell the user which existing spec it differs from. An existing `.gsd/specs/<spec-slug>.md` is an approved spec that tickets may name, and an existing `.gsd/specs/<spec-slug>/` beside it is its approved mockups: never overwrite or edit either. For a slug kept from Step 4, the folder holds this interview's own copies, so only the `.md` is checked again before the draft is written; if it exists by then, stop and ask the user. Write the epic spec as a draft to `.gsd/specs/<spec-slug>.draft.md` (kebab-case slug of the feature or epic), with these sections:
 
 - **Objectives** and **Non-goals**.
 - **Acceptance Criteria** with IDs (`AC1`, `AC2`...), each tagged `proof: test | runtime | manual`.
 - **Technical Design**, with the approaches considered ranked by simplicity and maintainability, citing the files and patterns you read.
+- **Visual decisions** (only when the Visual alignment option is `on`): one entry per non-small surface with the surface name, the mockup path `.gsd/specs/<spec-slug>/<surface>.html`, and each approved state with how it is reached in the mockup and in the built app; then each small-addition exception with its reason against the definition in `spec-questions.md`. With the option `off` there is no such section and no mockup AC.
 - **Boundaries:** **Always** (do without asking), **Ask** (needs the user first), **Never** (not allowed).
 - **Pre-authorized Decisions:** choices the user made in the interview that later roles must not reopen.
 - **Ticket Breakdown:** the tickets below.
 - **Execution Guidelines:** the `Skills:` line and watch-outs.
+
+Whatever the Visual alignment option, never write a decision deferred to a later role (left to the Architect, the Builder or another role, or marked TBD) into a draft. An open decision goes back into the interview (Step 4).
 
 Tickets are thin vertical slices, each independently shippable. Each has:
 
@@ -103,6 +106,8 @@ Before the user sees the spec, start the Reviewer in Plan Mode, in a fresh conte
 Revise the draft once from its findings. One review round, no loop. Keep any finding you disagree with and your reason, for the approval block.
 
 ## Step 7 - Approval Gate
+
+Before the block is first presented, and before each re-presentation, with Visual alignment `on`: every non-small surface in the draft, including any the Step 6 revision or the gate changed or introduced, must have a current Visual decisions entry and an approved mockup copied to `.gsd/specs/<spec-slug>/` after its last change. Run the round in `spec-questions.md` first for any that lacks one, under the draft's slug: the slug kept from Step 4 item 6, or, when no round ran before (a small-only draft that gained a non-small surface), the slug validated in Step 5. That slug is kept; the draft path does not change, and the folder its copies create is this spec's own (Step 8 re-checks only the `.md`).
 
 Present one block, laid out like the stop block in `state-machine`:
 
