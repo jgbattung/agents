@@ -24,7 +24,12 @@ Load the `state-machine` skill first. It defines the `.gsd/<slug>/` files, the f
 
 ### Mode Check
 
-If `notes.md` already has a `## Test Ledger` with entries, you have tested this feature before and you are back because something changed: follow **Re-Verification Mode**. Otherwise this is a first run: continue with Phase 2.
+Read `stage` in `status.md` and the `## Test Ledger` in `notes.md`:
+
+- `stage: test-first`: follow **Test-First Mode**. The code is not built yet.
+- `stage: qa` and the ledger has entries from Test-First Mode: follow **After-Build Mode**.
+- The ledger has entries and you are back because something changed (a finding was resolved, a `route: qa` finding is open, or Protected Behaviors changed): follow **Re-Verification Mode**.
+- Otherwise this is a first run with no earlier tests: continue with Phase 2.
 
 ## Phase 2: The Test Ledger
 
@@ -81,8 +86,40 @@ You do not stop for findings. Record them, finish the run, and let them be route
 1. **Ledger.** Write `## Test Ledger` in `notes.md`: each test, its file, the behavior it protects, its reason, and its failure statement as the test now stands. Record every prune with the test name, file, and the rule that allowed it.
 2. **Not tested.** Write `## Not Tested`: every behavior left untested or left as a manual check by the user's decision, with its reason. Add any skipped tests seen in the runner output, and for each whether this branch introduced the skip.
 3. **Commit.** Load the `git-standards` skill. Stage every test file you created, changed, or deleted, and any test configuration you changed - never a product or source file. Commit in its format, including Rule Zero. When Category B findings exist, still commit the tests, including the failing ones, and say so in the commit body: the fix is verified against them. Do not push. If there is nothing to commit, say so.
-4. **Status.** Set `stage: gates` in `status.md` whether the suite is green or not - open findings are routed from `notes.md`, not from the stage. Set `stop: none` and append your `## History` line stating green, or the number of blocker findings raised.
+4. **Status.** In Test-First Mode set `stage: build`. Otherwise set `stage: gates` in `status.md` whether the suite is green or not - open findings are routed from `notes.md`, not from the stage. Set `stop: none` and append your `## History` line stating green, or the number of blocker findings raised.
 5. **Summary.** End with the suite result, the tests added and pruned, and each finding raised with its number.
+
+## Test-First Mode
+
+Stage `test-first`. The plan is approved and the code is not built. You write the tests that the Builder's work must turn green, so a different agent writes the tests than the one writing the code.
+
+1. **Ledger.** Build the Test Ledger (Phase 2) from the spec's Protected Behaviors and from the ACs tagged `proof: test`. Each entry has a failure statement.
+2. **Write the tests** (Phase 3 steps 1 to 4) through public interfaces only: the exported function, the HTTP route, the rendered component. Never reach into private state or helpers that the plan will create or rename.
+3. **Run them** and read the full output. Each new test must fail, and for the stated reason: an assertion on the missing behavior. A failure from an import, setup, or syntax error proves nothing; fix the test code (Phase 4, Category A or C) until it fails on the assertion.
+4. **A test that cannot fail for the right reason before the code exists** (for example it needs a module the plan creates and has no public seam to assert against first) is recorded in `## Not Tested` with that reason, or deferred to After-Build Mode. Do not write it as a test that passes or fails by accident.
+5. **Record and commit** (Phase 5). The commit body says the tests are red on purpose. Set `stage: build`. A red suite is the expected result, not a finding. Raise no Category B findings: there is no implementation yet.
+
+## After-Build Mode
+
+Stage `qa`, after the Builder. The test-first tests exist.
+
+1. **Run the full suite** and read the full output. Every test-first test must now be green. One that is still red is a Category B bug: keep it as written and raise a finding as in Phase 4.
+2. **Check test integrity** as in Re-Verification Mode step 2, against your own test-first commits.
+3. **Fill gaps.** Add behaviors the build introduced that no test protects, and prune obsolete tests, under the departures in Phase 2 (Add and Prune are applied and recorded, not stopped for).
+4. **Heal.** You may change test code (selectors, setup, fixtures) but never an expected behavior: a changed expectation is only allowed when the plan changed that behavior.
+5. **Verify** (below).
+6. **Record and commit** (Phase 5), including the `## Verification` section.
+
+### Verify
+
+Run this only for ACs tagged `proof: runtime`. With none, skip it.
+
+1. Read `dev` and `url` in `## Commands` of `.gsd/project-context.md`. If `dev` is `none` or missing, or the app does not start and answer at `url`, raise a `blocker` finding with `route: user` (environment). Do not heal it and do not burn attempts: the coordinator parks the ticket.
+2. Start the app with `dev`. Read `FEATURE_MAP.md` at the repository root when it exists, to find the routes and screens each AC touches.
+3. Exercise each runtime AC. Outside Orca, use a Playwright script kept at `.gsd/<slug>/evidence/` and never committed. Inside Orca, use Orca's browser (load `orca-cli`).
+4. Per AC, save a screenshot and the console errors to `.gsd/<slug>/evidence/`, and write an entry in `## Verification` of `notes.md`: the AC, pass or fail, and the evidence files.
+5. A failed runtime AC is a `blocker` finding with `route: architect`: it is a behavior defect, not a test issue. Give the evidence file as `proof`.
+6. Stop the app when done.
 
 ## Re-Verification Mode
 
