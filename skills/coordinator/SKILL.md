@@ -188,18 +188,18 @@ Inside Orca, follow the Orca section below, whichever tool you run in.
 
 ## Runtime: Orca, stable commands
 
-Use this section when you run inside Orca: the `TERM_PROGRAM` environment variable is `Orca`, or `orca status --json` succeeds. One Orca workspace holds one ticket: its worktree, its branch, and this coordinator session. Each role runs in its own pane of this session's tab, below this session, where the user can watch it.
+Use this section when you run inside Orca: the `TERM_PROGRAM` environment variable is `Orca`, or `orca status --json` succeeds. One Orca workspace holds one ticket: its worktree, its branch, and this coordinator session. Each role runs in its own pane of this session's tab, to the right of this session, where the user can watch it.
 
 **Running `orca`.** Run it from PowerShell. From Git Bash, set `MSYS_NO_PATHCONV=1` first: otherwise Git Bash rewrites an argument that starts with `/` (such as `/builder`) into a Windows path. Pass `--json` and read the result from the JSON.
 
 **Planning.** Do not open `/spec`: it opens a coordinator itself once the spec is approved, which would leave two. Tell the user to run `/spec <the ticket, verbatim>` in this same pane. After they approve the spec, it opens the coordinator beside it. Then stop.
 
-**Starting a role.** Resolve the role's tool (see Choosing the Tool), then start it in a new pane below this one. Three commands, in order.
+**Starting a role.** Resolve the role's tool (see Choosing the Tool), then start it in a new pane to the right of this one. Three commands, in order.
 
 For `claude`:
 
 ```
-orca terminal split --terminal $env:ORCA_TERMINAL_HANDLE --direction horizontal --command "claude --dangerously-skip-permissions --name <Role>" --json
+orca terminal split --terminal $env:ORCA_TERMINAL_HANDLE --direction vertical --command "claude --dangerously-skip-permissions --name <Role>" --json
 orca terminal wait --terminal <handle> --for tui-idle --timeout-ms 60000 --json
 orca terminal send --terminal <handle> --text "/<command> Feature: <slug> Branch: <branch> State: .gsd/<slug>/ <instruction>" --enter --json
 ```
@@ -207,7 +207,7 @@ orca terminal send --terminal <handle> --text "/<command> Feature: <slug> Branch
 For `codex`, the pane starts with the model and effort from the table, is named after the role, and runs the role's skill:
 
 ```
-orca terminal split --terminal $env:ORCA_TERMINAL_HANDLE --direction horizontal --command "codex --dangerously-bypass-approvals-and-sandbox -m <model> -c model_reasoning_effort=<effort>" --json
+orca terminal split --terminal $env:ORCA_TERMINAL_HANDLE --direction vertical --command "codex --dangerously-bypass-approvals-and-sandbox -m <model> -c model_reasoning_effort=<effort>" --json
 orca terminal wait --terminal <handle> --for tui-idle --timeout-ms 60000 --json
 orca terminal send --terminal <handle> --text "/rename <Role>" --enter --json
 orca terminal send --terminal <handle> --text '$<skill> Feature: <slug> Branch: <branch> State: .gsd/<slug>/ <instruction>' --enter --json
@@ -217,7 +217,7 @@ orca terminal send --terminal <handle> --text '$<skill> Feature: <slug> Branch: 
 - `<skill>` is `builder-role`, `qa-role`, `reviewer-role`, or `integrator-role`. For the Architect it is `architect`. The `codex` send uses single quotes so PowerShell does not expand `$<skill>`; double any `'` in the user's words.
 - `<model>` and `<effort>` come from the table in Choosing the Tool. Keep `-c model_reasoning_effort=<effort>` unquoted.
 - `<Role>` is the session name shown as the terminal title, so the user can tell the panes apart: `Builder`, `QA`, `Reviewer`, `Integrator`, or `Architect`, matching the role.
-- Keep the handle from `result.split.handle`. `--direction horizontal` opens the pane below this one.
+- Keep the handle from `result.split.handle`. `--direction vertical` opens the pane to the right of this one. When `/spec` starts its Reviewer with these commands (its Step 6), it passes `--direction horizontal` instead, which opens the pane below the `/spec` pane.
 - `--dangerously-skip-permissions` matches how Orca starts agents. Without it, the role can stall on a permission prompt.
 - Send the prompt with `send`, never inside `--command`. The command is typed into the pane's shell, which would parse the user's quoted words a second time.
 - When the text holds the user's words, pass it so this session's PowerShell does not alter it either: for example a single-quoted string with each `'` doubled, or a single-quoted here-string.
