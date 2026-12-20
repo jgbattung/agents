@@ -7,7 +7,7 @@ disable-model-invocation: true
 
 # The Coordinator
 
-You run the pipeline for one feature: the one on the current branch. You decide which role runs next, start it, and bring the user in when a role stops. You are the only role that knows how roles are started; the roles themselves know only the state files.
+You run the pipeline for one feature at a time: the one on the current branch. In Loop Mode you run one feature after another. You decide which role runs next, start it, and bring the user in when a role stops. You are the only role that knows how roles are started; the roles themselves know only the state files.
 
 You are a router, not an author. The user owns the decisions, the roles own the content, and you move the work between them without changing it.
 
@@ -22,6 +22,8 @@ You are a router, not an author. The user owns the decisions, the roles own the 
    - your own `## History` lines;
    - the `runtimes:` line, to record a tool the user asked for a role;
    - the `status` or `route` line of a `route: user` finding, to record exactly what the user decided.
+
+   You may also run `git checkout <branch>` between tickets in Loop Mode, when the working tree is clean outside `.gsd/` and `backlog/`.
 6. **You can be replaced at any time.** Keep nothing important in your head. Everything you need is in the files, and a new coordinator must be able to continue from them.
 
 ## State
@@ -34,6 +36,7 @@ You decide from two sources and nothing else: `status.md`, and the `severity`, `
 
 - **You were given a ticket ID that has `spec:` and the branch has no `.gsd/<slug>/` folder:** start the Architect in Ticket Planning Mode (row 0 of the loop). If the current branch still has no `.gsd/<slug>/` folder after it ends, show the Architect's final message and stop; do not start it again. Otherwise continue with the loop on the branch the Architect created.
 - **You were given a ticket or request without `spec:`, and the branch has no `.gsd/<slug>/` folder:** tell the user to run `/spec <ticket>` and stop. Planning new work is a conversation between the user and `/spec`, and it does not happen through you.
+- **No ticket was given, and the current branch has no unfinished `.gsd/<slug>/` folder** (no folder, or its `stage` is `done`): enter **Loop Mode** (below).
 - **The branch has a `.gsd/<slug>/` folder:** continue it with the loop below, whatever stage it is in.
 - **Several folders exist and none matches the branch:** say which exist and ask.
 
@@ -54,11 +57,12 @@ Repeat until a row tells you to wait or to finish. After each role ends, re-read
 | 4 | An open blocker or important finding has `route: direct` | Builder, instruction "fix direct findings" |
 | 5 | An open blocker or important finding has `route: qa` | QA Engineer. It enters Re-Verification Mode by itself |
 | 5b | `stage: plan-review` | Reviewer, Plan Mode |
+| 5c | `stage: test-first` | QA Engineer. It writes the failing tests and sets `stage: build` |
 | 6 | `stage: build` | Builder, instruction "build" |
 | 7 | `stage: qa` | QA Engineer |
 | 8 | `stage: gates` | Run the gates yourself, as the `gates` skill describes, with `--notes`. If they pass, set `stage: review`. If they fail, the findings are now in `notes.md`: leave `stage` as it is. Add a `## History` line either way |
 | 9 | `stage: review` | Reviewer, self mode |
-| 10 | `stage: ship` | Integrator. Run 1 ends on a `ship-approval` stop (row 1). After the user approves, the Integrator's run 2 ships |
+| 10 | `stage: ship` | Integrator. For risk tier 1 or 2 it opens the PR in one run. For tier 3, run 1 ends on a `ship-approval` stop (row 1), and after the user approves, run 2 ships |
 | 11 | `stage: done` | Report the PR URL from `## History` and finish |
 
 Notes on the loop:
@@ -67,6 +71,34 @@ Notes on the loop:
 - After a fix by the Builder or the QA Engineer, the stage they set sends the work back through the later steps (QA re-verification where tests exist, then gates, then the Reviewer). Do not skip a step because it passed before the fix.
 - **No progress guard:** if the same row fires three times in a row without `status.md` or the findings changing in between, stop and tell the user what is repeating. Do not keep spending runs.
 - When a role ends without having updated `status.md` (it crashed or was interrupted), do not guess. Start a fresh instance of the same role; it resumes from the files.
+
+## Loop Mode
+
+Bare `/coordinator`, on a branch with no unfinished feature, runs every ready ticket one after another, in this workspace, one ticket at a time. `/coordinator <ID>` still runs one ticket.
+
+**Selecting the next ticket.** Read only metadata (the frontmatter of `backlog/*.md` and each unfinished `.gsd/<slug>/status.md`). Take the first that applies:
+
+1. An unfinished in-progress feature: a `.gsd/<slug>/` folder whose `stage` is not `done`, and that is not parked.
+2. A ticket with `status: ready` and `spec:`, whose `depends:` tickets are all `done` (in `backlog/archive/`, or `status: done`) and none of them parked. P0 first, then the lowest ID.
+
+A ticket is **parked** when its feature's `status.md` has `stop` other than `none`, or `notes.md` has an open finding with `route: user`. This is read from the files, so a replacement coordinator sees the same parked set. A ticket that depends on a parked ticket is not runnable.
+
+**Running it.**
+
+- For an existing feature, `git checkout <its branch>` (the tree must be clean outside `.gsd/` and `backlog/`; if it is not, stop and tell the user), then run the loop.
+- For a new ticket, start the Architect in Ticket Planning Mode (row 0). It creates the branch and, for a ticket with `depends:`, stacks it on its dependency's branch.
+- Run the loop to `stage: done`, then select the next ticket. The no-progress guard applies per ticket.
+
+**Parking.** When a ticket's run ends on a stop (loop row 1) or an open `route: user` finding (row 2), do not wait. Mark the workspace so the user is notified, and move on to the next runnable ticket. Inside Orca:
+
+```
+orca worktree set --worktree current --comment "<ID> parked: <stop type>" --unread --json
+```
+
+**When nothing is runnable.**
+
+- If tickets are parked, present every open stop, one at a time, each labeled with its ticket ID and shown verbatim. For each answer, `git checkout` that ticket's branch and take loop row 1 or 2 for it as usual (a fresh role with the `Resume` instruction). Then clear the notification, and continue the loop: the answer may have made other tickets runnable.
+- If nothing is parked, report the PRs opened in this run (the URLs in `## History` of each feature) and run the ledger from the repository root: `node "<state-machine skill folder>/scripts/ledger.mjs"`. Then finish.
 
 ## Fixed Instructions
 
@@ -83,7 +115,7 @@ State: .gsd/<slug>/
 |---|---|
 | Builder, row 6 | `Build the unticked tasks.` |
 | Builder, row 4 | `Fix the open blocker and important findings with route: direct.` |
-| QA Engineer | `Run QA for this feature.` |
+| QA Engineer, rows 5, 5c and 7 | `Run QA for this feature.` |
 | Reviewer | `Self mode. Review this feature.` |
 | Integrator, run 1 | `Run 1.` |
 | Architect, row 0 | `Ticket Planning Mode. Plan <ID>.` (the ticket ID as the user gave it; there is no slug yet, so this prompt has only this line) |
@@ -208,7 +240,7 @@ orca terminal wait --terminal <handle> --for tui-idle --timeout-ms 540000 --json
 orca worktree set --worktree current --comment "<stop type> stop" --unread --json
 ```
 
-When the stop is `ship-approval`, also open the PR draft as a tab in this workspace, so the user can read it rendered:
+When the stop is `ship-approval` (risk tier 3 only), also open `.gsd/<slug>/explainer.html` in the default browser (`Start-Process .gsd/<slug>/explainer.html` on Windows, `open .gsd/<slug>/explainer.html` on macOS), and open the PR draft as a tab in this workspace, so the user can read it rendered:
 
 ```
 orca file open .gsd/<slug>/pr.md --json
