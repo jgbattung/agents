@@ -23,7 +23,7 @@ The repository can live at any path. It is installed into the tools that use it 
 | **Coordinator** | `/coordinator` | Runs the plan through the roles below and brings you in only at a stop. It routes; it never writes content or answers for you. | Status lines only |
 | **Builder** | run by the coordinator | Implements the plan's tasks, one atomic commit each. Builds only what was planned. | Source code |
 | **QA Engineer** | run by the coordinator | Writes the failing tests before the Builder builds (test-first), then after the build confirms they pass and verifies the running app (Verify). Never edits source. | Tests, and evidence under `.gsd/` |
-| **Reviewer** | run by the coordinator, or `/reviewer` | Reviews a spec and each ticket's plan before the build (Plan Mode), the finished branch against its spec, and another developer's PR against its ticket. On an epic spec, Plan Mode flags any decision deferred to a later role and, with Visual alignment on, a non-small UI surface missing its Visual decisions entry or mockup, and a small-addition exception that does not meet the definition. | Review files only |
+| **Reviewer** | run by the coordinator, or `/reviewer` | Reviews a spec and each ticket's plan before the build (Plan Mode), the finished branch against its spec, and another developer's PR against its ticket. In its review of the finished branch it judges each captured mockup pair for structural match. On an epic spec, Plan Mode flags any decision deferred to a later role and, with Visual alignment on, a non-small UI surface missing its Visual decisions entry or mockup, and a small-addition exception that does not meet the definition. | Review files only |
 | **Integrator** | run by the coordinator | Runs the gates and drafts the PR. For risk tier 1 or 2 it pushes and opens the PR in the same run; for tier 3 it writes an explainer page and waits for your approval first. | The PR draft and explainer only |
 
 `/builder`, `/qa`, and `/integrator` also exist for running a single role by hand.
@@ -49,7 +49,7 @@ Coordinator ──> QA (test-first) ──> Builder ──> QA (after build + Ve
 
 `/spec` runs once per feature or epic. Each ticket then runs through `/coordinator <ticket ID>`, or bare `/coordinator` runs every ready ticket (see **The Loop**). A ticket or request without a spec gets "run `/spec`".
 
-Per ticket, the stages run in this order: `plan-review`, `test-first`, `build`, `qa`, `gates`, `review`, `ship`, `done`. In **test-first**, QA writes tests through public interfaces and confirms each fails for the stated reason (an assertion on the missing behavior); the Builder then turns them green without editing them. After the build, QA confirms they pass, fills gaps, and runs **Verify**. `test-first` and `qa` are skipped when the spec's Protected Behaviors read `None - this work changes no behavior`.
+Per ticket, the stages run in this order: `plan-review`, `test-first`, `build`, `qa`, `gates`, `review`, `ship`, `done`. In **test-first**, QA writes tests through public interfaces and confirms each fails for the stated reason (an assertion on the missing behavior); the Builder then turns them green without editing them. After the build, QA confirms they pass, fills gaps, and runs **Verify**. `test-first` is skipped when the spec's Protected Behaviors read `None - this work changes no behavior`, and `qa` too unless the spec has a mockup AC (a `proof: runtime` criterion naming an approved mockup), in which case QA only runs Verify, unless it has test work (a ledger test or an open `route: qa` finding).
 
 ### The three gates
 
@@ -69,10 +69,10 @@ Every problem a role raises is a **finding** with a route. The first rule that m
 |---|---|---|
 | `user` | AI attribution in commit history, or a finding that came back after its fix | You decide |
 | `qa` | The finding concerns test code only | QA Engineer |
-| `direct` | It names the exact location to change, changes no protected behavior, and a failing test or gate check already proves it | Builder, with no re-planning |
+| `direct` | It names the exact location to change, changes no protected behavior, and a failing test or gate check already proves it. The one exception: a mockup mismatch the Reviewer located, proved by its captured pair and confirmed by recapture | Builder, with no re-planning |
 | `architect` | Everything else | Architect plans a phase and Builder builds it. You approve the phase only when it would change an acceptance criterion, an existing protected behavior, or an Ask or Never boundary |
 
-When the spec's Protected Behaviors read `None - this work changes no behavior`, QA is skipped.
+When the spec's Protected Behaviors read `None - this work changes no behavior`, QA is skipped, unless the spec has a mockup AC: then QA only runs Verify, unless it has test work (a ledger test or an open `route: qa` finding).
 
 ---
 
@@ -248,7 +248,7 @@ Out of scope for this repository, so expect to rebuild or skip them:
 
 ## Verify
 
-When the spec has acceptance criteria tagged `proof: runtime`, QA's run after the build starts the app with the `dev` command from `## Commands` in `.gsd/project-context.md` (with `url`, the local address; `/spec` asks for both during project setup, `none` for a project with no app). It exercises each runtime criterion through Playwright, or through Orca's browser inside Orca, guided by `FEATURE_MAP.md` at the repository root when the project has one (a map of its routes and screens). For each criterion it saves a screenshot and the console errors to `.gsd/<slug>/evidence/` (never committed) and records pass or fail under `## Verification` in `notes.md`. The PR lists the results; GitHub has no way to attach the images, so the evidence stays local. A failed criterion is a defect routed to the Architect. An app that cannot start, or a missing `dev` command, is routed to you as an environment problem, and the ticket is parked.
+When the spec has acceptance criteria tagged `proof: runtime`, QA's run after the build starts the app with the `dev` command from `## Commands` in `.gsd/project-context.md` (with `url`, the local address; `/spec` asks for both during project setup, `none` for a project with no app). It exercises each runtime criterion through Playwright, or through Orca's browser inside Orca, guided by `FEATURE_MAP.md` at the repository root when the project has one (a map of its routes and screens). For each criterion it saves a screenshot and the console errors to `.gsd/<slug>/evidence/` (never committed) and records pass or fail under `## Verification` in `notes.md`. For a mockup criterion, QA captures every approved state, built and mockup, at 1440x900 and 390x844, records `captured` instead of pass or fail, and recaptures after a fix; the Reviewer judges the match. The PR lists the results; GitHub has no way to attach the images, so the evidence stays local. A failed criterion is a defect routed to the Architect. An app that cannot start, or a missing `dev` command, is routed to you as an environment problem, and the ticket is parked.
 
 ## The Loop
 

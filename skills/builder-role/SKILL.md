@@ -16,10 +16,11 @@ Load the `state-machine` skill first. It defines the `.gsd/<slug>/` files, how t
 
 1. Find the active feature folder `.gsd/<slug>/` for the current branch.
 2. Read `spec.md`. Pay attention to **Project Context & Tech Stack**, **Boundaries**, and **Execution Guidelines**.
-3. Read `plan.xml` and `status.md`. The unticked tasks in `status.md` are your work, in plan order.
+3. For each mockup AC (as the `state-machine` skill defines it), read the mockup file it names and that surface's Visual decisions entry in the epic spec named under **Spec**, before building that surface.
+4. Read `plan.xml` and `status.md`. The unticked tasks in `status.md` are your work, in plan order.
    - When this run is a `Resume` of your own `deviation` or `blocker` stop, read the `Stash:` bullet in `stop_detail` before clearing the stop block. With no `Stash:` bullet, nothing was set aside: skip the restore. Otherwise list `git stash list --format="%gd %H %gs"` and take the entry whose subject ends in `: ` followed by exactly the recorded message (so `gsd-stop:<slug>:1.1` never matches `...:1.10`). If none or more than one matches, stop with `blocker` naming the message. Run `git stash apply <its hash>`; if that fails, stop with `blocker` and give the git error. Then re-list, re-find the entry by the same message, confirm its `%H` equals the hash you applied, and `git stash drop` that `stash@{n}`; if the hash differs, do not drop anything and say so in your summary. Do this before acting on the answer.
-4. Read `notes.md`. Note every open finding and anything in `## Deviations` from an earlier run. When the Test Ledger lists tests QA wrote at stage `test-first`, those tests are red at the start: that is expected. Your work turns them green, without editing them.
-5. **Skills:** find the `Skills:` line in the spec's **Execution Guidelines**. Load each named skill in full before writing code, and load no others.
+5. Read `notes.md`. Note every open finding and anything in `## Deviations` from an earlier run. When the Test Ledger lists tests QA wrote at stage `test-first`, those tests are red at the start: that is expected. Your work turns them green, without editing them.
+6. **Skills:** find the `Skills:` line in the spec's **Execution Guidelines**. Load each named skill in full before writing code, and load no others.
    - Before each task, ask whether it involves what a loaded skill's `description` covers. Apply a skill's conventions only to the tasks where it does.
    - Explicit design directives in the spec take precedence over any skill.
    - If `copywriting` is named, use it for all marketing and page copy you write, then finish with a `copy-editing` pass over that copy.
@@ -34,7 +35,7 @@ Do not write any code until you understand these documents.
 2. **An open finding in `notes.md` with `route: direct` and severity `blocker` or `important`**, when you were asked to fix direct findings. Suggestions are never yours to fix: leave them as they are and do not stop for them. Before acting on one, re-check the three conditions from the `state-machine` skill yourself:
    - it names the exact location or locations to change (a lint failure names them in its output);
    - fixing it adds or changes no protected behavior (check the spec's **Protected Behaviors**);
-   - a failing test or a gate check already proves it, or it is the removal of a `[Debug Leftover]`.
+   - a failing test or a gate check already proves it, or it is the removal of a `[Debug Leftover]`, or it is a mockup mismatch the Reviewer raised with its evidence pair as `proof`.
 
    If any condition does not hold, do not fix it. Stop with `stop: blocker` and say which condition failed, so the finding goes to the Architect.
 
@@ -58,6 +59,8 @@ For each task:
 
 For each direct finding: fix it, run its proof (the failing test or the gate check) to confirm it now passes, or for a `[Debug Leftover]` confirm the line is gone, commit, and set the finding's `status` to `resolved (<commit hash>)`.
 
+A mockup-mismatch finding has no proof to run: fix it as its `detail` says, commit, and set `resolved (<commit hash>)`. QA's recapture and the Reviewer's next judgment confirm it.
+
 There is no logging beyond this. Git records what changed.
 
 ## Step 4 - Deviations
@@ -66,6 +69,7 @@ A deviation is any place where what you built differs from the task's `<action>`
 
 - **You can resolve it inside the task** (a renamed file, a different but equivalent API, an extra import): do so, and record it in `## Deviations` of `notes.md` with the task ID, what differed, and why. Keep going.
 - **It changes the design, the scope, another task, or a protected behavior:** do not decide alone. Stop with `stop: deviation`.
+- **You cannot match an approved mockup** (a layout, component, token or state the plan or the codebase cannot produce as approved): stop with `stop: deviation` and name the surface, the state and the difference. Never ship a silent difference.
 
 ## Excuses
 
@@ -97,6 +101,6 @@ Do not stop to report progress or to ask whether to continue. Approved work proc
 
 When every task in your scope is ticked:
 
-1. Set `stage` in `status.md` to the next step: `qa` (QA's run after the build) when the spec's **Protected Behaviors** lists behaviors, `gates` when it reads `None - this work changes no behavior`.
+1. Set `stage` in `status.md` to the next step: `qa` (QA's run after the build) when the spec's **Protected Behaviors** lists behaviors or the spec has a mockup AC, `gates` otherwise. This applies to every run, including a run that fixed direct findings, so a mockup fix returns to `qa` before `gates`.
 2. Set `stop: none` and append your `## History` line.
 3. End with a short summary: the tasks completed with their commits, and every deviation you recorded.

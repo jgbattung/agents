@@ -119,7 +119,7 @@ stop_detail: <empty, or the stop block (Section 9) on the lines below, up to ## 
 
 Rules:
 
-- The stage order is `planning`, `plan-review`, `test-first`, `build`, `qa`, `gates`, `review`, `ship`, `done`. `test-first` and `qa` are skipped when the spec's Protected Behaviors read `None - this work changes no behavior`.
+- The stage order is `planning`, `plan-review`, `test-first`, `build`, `qa`, `gates`, `review`, `ship`, `done`. `test-first` is skipped when the spec's Protected Behaviors read `None - this work changes no behavior`, and `qa` is skipped then too unless the spec has a **mockup AC**: an acceptance criterion tagged `proof: runtime` that names an approved mockup file under `.gsd/specs/<spec-slug>/` (written by `/spec` only when Visual alignment is `on`). On such a spec, a `qa` run is verification-only (no tests, Verify only) when `## Test Ledger` has no test entries and no `route: qa` finding is open; otherwise QA takes its usual mode (see the QA role's Mode Check).
 - Before a role ends its run, it sets `stage` and `stop`, and appends one line to `## History`.
 - The Builder ticks a task only after its `<verify>` passed and its commit exists. The one exception: `<verify>` fails only on a QA-written test that the Builder has raised as a `route: qa` finding (see the Builder's definition).
 - When the Architect appends a phase to the plan, it adds that phase's tasks to `## Tasks` unticked.
@@ -137,7 +137,7 @@ Rules:
 | `## Deviations` | Builder | Where the build departed from the plan, and why |
 | `## Findings` | QA Engineer, Reviewer, gates script, and the Architect for review feedback from people | One entry per finding, in the format of Section 8 |
 | `## Test Ledger` | QA Engineer | Each test, the behavior it protects, its reason, and its failure statement |
-| `## Verification` | QA Engineer | Each `proof: runtime` AC, pass or fail, and its evidence file in `evidence/` |
+| `## Verification` | QA Engineer | Each `proof: runtime` AC, pass or fail, and its evidence file in `evidence/`; a mockup AC records `captured` with its evidence files, or a capture failure |
 | `## Not Tested` | QA Engineer | Behaviors deliberately not tested or left as manual checks, with reasons |
 
 Write an entry only when there is something to record. A build that followed the plan leaves `## Deviations` empty.
@@ -169,7 +169,7 @@ Whoever raises a finding sets its `route`. Apply these rules in order and take t
 3. **`direct`** - all three of these hold:
    - it names the exact location or locations to change (a lint failure names them in its output);
    - fixing it adds or changes no protected behavior;
-   - a failing test or a gate check already proves it, or it is the removal of a `[Debug Leftover]`.
+   - a failing test or a gate check already proves it, or it is the removal of a `[Debug Leftover]`, or it is a mockup mismatch the Reviewer raised with its evidence pair (the built and mockup captures) as `proof`.
 4. **`architect`** - everything else.
 
 The Builder re-checks the three `direct` conditions before acting on such a finding. If any does not hold, it leaves the finding unfixed, changes its `route` to `architect`, and ends its run without a stop; the coordinator's loop then sends it to the Architect.

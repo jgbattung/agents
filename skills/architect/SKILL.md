@@ -123,7 +123,7 @@ When every finding you were given turned out to belong to another route, append 
 - **Executive Summary**
 - **Background & Research**
 - **Technical Design**
-- **Protected Behaviors**: the test budget. For each behavior this work adds or changes that must not silently break: the behavior in one sentence from the caller's perspective, its reason (AC number, Contract, Regression, or Setup), and the level to test it at. Then any existing behavior the work removes or alters, as prune candidates. Write exactly `None - this work changes no behavior` for a refactor, documentation, or configuration change; the pipeline then skips QA. Keep the list proportional: not a behavior per file or per branch.
+- **Protected Behaviors**: the test budget. For each behavior this work adds or changes that must not silently break: the behavior in one sentence from the caller's perspective, its reason (AC number, Contract, Regression, or Setup), and the level to test it at. Then any existing behavior the work removes or alters, as prune candidates. Write exactly `None - this work changes no behavior` for a refactor, documentation, or configuration change; the pipeline then skips `test-first`, and skips QA unless the spec has a mockup AC (as the `state-machine` skill defines it). Keep the list proportional: not a behavior per file or per branch.
 - **Boundaries**: **Always**, **Ask**, **Never**. Never is the list of things the work must not do.
 - **Pre-authorized Decisions**: choices already made that later roles must not reopen.
 - **Execution Guidelines**: affected files, watch-outs, verification focus, the `Skills:` line, and a `PR strategy: single | stacked (<reason>)` line.
