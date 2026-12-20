@@ -79,7 +79,7 @@ Use the slug chosen in Step 4 (item 6) if one was chosen; otherwise choose one n
 - **Objectives** and **Non-goals**.
 - **Acceptance Criteria** with IDs (`AC1`, `AC2`...), each tagged `proof: test | runtime | manual`.
 - **Technical Design**, with the approaches considered ranked by simplicity and maintainability, citing the files and patterns you read.
-- **Visual decisions** (only when the Visual alignment option is `on`): one entry per non-small surface with the surface name, the mockup path `.gsd/specs/<spec-slug>/<surface>.html`, and each approved state with how it is reached in the mockup and in the built app; then each small-addition exception with its reason against the definition in `spec-questions.md`. With the option `off` there is no such section and no mockup AC.
+- **Visual decisions** (only when the Visual alignment option is `on`): one entry per non-small surface with the surface name, the mockup path `.gsd/specs/<spec-slug>/<surface>.html`, and each approved state with how it is reached in the mockup and in the built app; then each small-addition exception with its reason against the definition in `spec-questions.md`. For each surface entry the draft also has one acceptance criterion worded "<surface> matches the approved mockup `.gsd/specs/<spec-slug>/<surface>.html`", tagged `proof: runtime` (a mockup AC, as the `state-machine` skill defines it), and cited by the ticket that builds the surface. With the option `off` there is no such section and no mockup AC.
 - **Boundaries:** **Always** (do without asking), **Ask** (needs the user first), **Never** (not allowed).
 - **Pre-authorized Decisions:** choices the user made in the interview that later roles must not reopen.
 - **Ticket Breakdown:** the tickets below.
