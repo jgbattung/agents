@@ -81,14 +81,14 @@ For tier 3, run this only on the user's approval. Tiers 1 and 2 arrive here from
 
 1. **Re-check.** Confirm `git status --porcelain` is still clean outside `.gsd/` and that `HEAD` is the commit the user saw. If new commits exist, go back to Run 1.
 2. **Push.** Run `git push -u origin HEAD`. Never force-push.
-3. **Existing PR.** Run `gh pr view --json url,state`. If an open PR exists for this branch, the push has updated it: do not create a second one. Record its URL and skip step 4 and step 6.
+3. **Existing PR.** Run `gh pr view --json url,state`. If an open PR exists for this branch, the push has updated it: do not create a second one. Record its URL and skip only step 4 (no second PR); the backlog step still runs.
 4. **Open the PR.** `<base-branch>` is the spec's **Base Branch**: for a stacked feature (its Base Branch is not the project base branch) the PR targets its dependency's branch. Read the title from the first line of `pr.md` and pass the rest as the body:
    ```bash
    gh pr create --base <base-branch> --title "<title>" --body-file <file holding the description>
    ```
-   If `gh pr create` fails (not authenticated, no remote), do not retry blindly. Report the error and ask the user to create the PR manually from `pr.md`.
-5. **Record.** Set `stage: done` and `stop: none` in `status.md`, and append a `## History` line with the PR URL, or with the fallback outcome.
-6. **Backlog (optional).** Only when all of these hold: a PR was opened in this run, `## Workflow options` in `project-context.md` has the Backlog option `on`, and the spec's **Backlog ID** is not `none`. Then load the `backlog-protocol` skill and follow its "Closing an Item After Its PR Opens" section. Never mark work as shipped when it did not ship.
+   If `gh pr create` fails (not authenticated, no remote), do not retry blindly and do not set `stage: done`. Record a finding in `notes.md` with `source: integrator`, `severity: blocker`, `route: user`, `status: open`, the error in `detail`, and that the user may fix the cause or open the PR from `pr.md`. Leave `stage: ship`, set `stop: none`, append the `## History` line, and end. The rerun at `stage: ship` finds the PR (step 3) or opens it.
+5. **Backlog (optional).** Only when all of these hold: a PR exists for the branch (opened in this run or found in step 3), `## Workflow options` in `project-context.md` has the Backlog option `on`, and the spec's **Backlog ID** is not `none`. Then load the `backlog-protocol` skill and follow its "Closing an Item After Its PR Opens" section. An item already in `backlog/archive/` with `status: done` is skipped. Never mark work as shipped when it did not ship.
+6. **Record.** Set `stage: done` and `stop: none` in `status.md`, and append a `## History` line with the PR URL. `stage: done` is never written without a PR URL.
 
 End with the PR URL, the warnings that were carried into the description, and any backlog item closed.
 

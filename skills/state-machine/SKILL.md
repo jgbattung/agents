@@ -147,7 +147,7 @@ Every problem one role raises for another is a finding in `notes.md`:
 
 ```markdown
 ### F<n> - <one-line title>
-- source: builder | qa | reviewer | gates | user
+- source: builder | qa | reviewer | gates | integrator | user
 - severity: blocker | important | suggestion
 - route: direct | architect | qa | user | none
 - where: <file>:<line>

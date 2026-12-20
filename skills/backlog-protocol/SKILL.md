@@ -145,10 +145,10 @@ node "${CLAUDE_SKILL_DIR}/scripts/notion-sync/sync.ts" .
 
 ## 8. Closing an Item After Its PR Opens
 
-Used by the Integrator, only when the project's Backlog workflow option is `on`, a PR was opened in the current run, and the spec's **Backlog ID** names an item. Never guess an item from the `backlog/` folder.
+Used by the Integrator, only when the project's Backlog workflow option is `on`, a PR exists for the feature branch (opened in this run or found open), and the spec's **Backlog ID** names an item. Never guess an item from the `backlog/` folder.
 
 1. Run the Setup Rule from the `state-machine` skill, so `backlog/` is the shared folder.
-2. Archive the item per Section 6 (set `status: done`, move it to `backlog/archive/`, keeping every frontmatter field).
+2. Archive the item per Section 6 (set `status: done`, move it to `backlog/archive/`, keeping every frontmatter field). An item already archived as `done` is left as it is, so a rerun is idempotent.
 3. Load the `roadmap-generator` skill and regenerate `backlog/ROADMAP.md` and `backlog/ROADMAP.html`.
 4. Run the Notion sync per Section 7. A failure is a warning, never a blocker.
 
