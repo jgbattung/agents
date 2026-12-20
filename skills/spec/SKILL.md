@@ -56,9 +56,9 @@ Do this before you interview, so your questions and recommendations rest on the 
 4. **Check for prior art.** Do not reinvent what exists.
 5. **External research,** when the technology or library is unfamiliar: gather concrete values and known pitfalls.
 6. **Skill selection.** List the available skills and read each one's `description`. Select those whose description matches this work, load each in full, and use it to shape the spec.
-   - Do not select the workflow's own skills (`state-machine`, `git-standards`, `review`, `testing-standards`, `gates`, `architect`, `coordinator`, `spec`, `lavish`, `backlog-protocol`, `backlog-list`, `roadmap-generator`) or the user-invoked toolkits (`impeccable`, `back-prop`).
+   - Do not select the workflow's own skills (`state-machine`, `git-standards`, `review`, `testing-standards`, `gates`, `architect`, `coordinator`, `spec`, `lavish`, `backlog-protocol`, `backlog-list`, `roadmap-generator`) or the user-invoked toolkit `back-prop`.
    - **Copy work:** marketing or page copy selects `copywriting` when new copy is written and `copy-editing` when existing copy is revised. In-app microcopy (button labels, error messages, form hints, empty states) does not count.
-   - **UI work:** follow explicit design directives in the request and the project's existing design system.
+   - **UI work:** follow explicit design directives in the request and the project's existing design system. Select `impeccable` for UI work when the target project has `PRODUCT.md` or `DESIGN.md` at its root, whatever the Visual alignment option. When it is selected, the spec's Execution Guidelines carry this watch-out line: "impeccable supplies design context, project conventions and craft guidance only. The approved spec and mockups win. Its own approval rounds, `init`/`document` authoring, comp-diff commands and finish reviewer are not used in this workflow."
    - Selecting nothing is a valid outcome. Record the result as a `Skills: <name>, <name>` line (or `Skills: none`) in the spec's Execution Guidelines. Downstream roles load exactly these and do not repeat discovery.
 
 ## Step 4 - The Interview
