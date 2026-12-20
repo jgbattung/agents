@@ -20,6 +20,7 @@ Git already records what changed. These files record only what git cannot: what 
     plan.xml                  the tasks
     status.md                 where the pipeline is, and any open stop
     notes.md                  decisions, deviations, findings, test ledger
+    evidence/                 runtime proof from QA: screenshots, console logs, Playwright scripts (never committed)
     review.md                 the Reviewer's last self review
     pr.md                     the PR draft awaiting ship approval
   specs/<spec-slug>.md        epic spec written by /spec, shared by every feature
@@ -67,8 +68,10 @@ Never stage or commit anything under `.gsd/`.
     ## Commands
     - test: <command>
     - lint: <command>
+    - dev: <command that starts the app locally>
+    - url: <local URL of the running app>
     ```
-    Write `none` for a command the project does not have.
+    Write `none` for a command the project does not have (`dev` and `url` are `none` when the project has no app).
   - `## Workflow options` - which optional parts of the workflow this project uses:
     ```markdown
     ## Workflow options
@@ -98,7 +101,7 @@ Never stage or commit anything under `.gsd/`.
 ```markdown
 # Status: <slug>
 
-stage: planning | plan-review | build | qa | gates | review | ship | done
+stage: planning | plan-review | test-first | build | qa | gates | review | ship | done
 stop: none | deviation | blocker | budget | remediation-approval | findings | ship-approval
 runtimes: <empty, or role=tool pairs, e.g. qa=codex, reviewer=claude>
 ticket: <empty, or the backlog ID this feature implements>
@@ -114,6 +117,7 @@ stop_detail: <empty, or the stop block (Section 9) on the lines below, up to ## 
 
 Rules:
 
+- The stage order is `planning`, `plan-review`, `test-first`, `build`, `qa`, `gates`, `review`, `ship`, `done`. `test-first` and `qa` are skipped when the spec's Protected Behaviors read `None - this work changes no behavior`.
 - Before a role ends its run, it sets `stage` and `stop`, and appends one line to `## History`.
 - The Builder ticks a task only after its `<verify>` passed and its commit exists. The one exception: `<verify>` fails only on a QA-written test that the Builder has raised as a `route: qa` finding (see the Builder's definition).
 - When the Architect appends a phase to the plan, it adds that phase's tasks to `## Tasks` unticked.
@@ -131,6 +135,7 @@ Rules:
 | `## Deviations` | Builder | Where the build departed from the plan, and why |
 | `## Findings` | QA Engineer, Reviewer, gates script, and the Architect for review feedback from people | One entry per finding, in the format of Section 8 |
 | `## Test Ledger` | QA Engineer | Each test, the behavior it protects, its reason, and its failure statement |
+| `## Verification` | QA Engineer | Each `proof: runtime` AC, pass or fail, and its evidence file in `evidence/` |
 | `## Not Tested` | QA Engineer | Behaviors deliberately not tested or left as manual checks, with reasons |
 
 Write an entry only when there is something to record. A build that followed the plan leaves `## Deviations` empty.
