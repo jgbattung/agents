@@ -126,14 +126,14 @@ Git records what changed. These files record only what git cannot: what was appr
 
 | Option | What it turns on |
 |---|---|
-| **Visual alignment** | For UI work, `/spec` asks look-and-feel questions as a `lavish` review page instead of in chat. |
+| **Visual alignment** | For UI work, `/spec` runs a `lavish` review round with a proposed mockup for each surface that is not a small addition, and records the approved mockups in `.gsd/specs/<spec-slug>/` and in the spec's Visual decisions. |
 | **Backlog** | The `backlog/` folder, `roadmap-generator`, and the Notion mirror. `/spec` turns it on, because it writes tickets there. The coordinator accepts a ticket ID or `next`, and the Integrator closes the item when its PR opens. |
 
 ### On demand
 
 | Skill | Description |
 |---|---|
-| `impeccable` | Frontend design toolkit (`/impeccable <command>`). You invoke it; no role calls it. |
+| `impeccable` | Frontend design toolkit (`/impeccable <command>`). `/spec` selects it for UI work when the project has `PRODUCT.md` or `DESIGN.md` at its root, as design context only; otherwise you invoke it. |
 | `copywriting`, `copy-editing` | Marketing and page copy. Selected by `/spec` when the work involves copy. |
 | `lavish` | Turns plans, comparisons, and reports into reviewable HTML pages. |
 | `back-prop` | Back-propagates reusable components from a deployed prototype into the canonical component library. |
