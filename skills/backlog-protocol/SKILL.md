@@ -159,7 +159,7 @@ Used by the coordinator and by the Architect in Ticket Planning Mode, only when 
 - **Backlog ID:** read `backlog/{ID}-*.md` for the title, description, acceptance criteria, `spec`, `depends` and `risk-tier`.
 - **Spec required:** the item must have `spec:`. If it does not, tell the user to run `/spec {ID}` and stop.
 - **Next:** when asked for `next`, scan `backlog/*.md` (excluding ROADMAP files), keep items with `status: ready` and `spec:`, and pick the highest `priority` (P0 first), breaking ties by the lowest ID number. If nothing qualifies, say so and stop.
-- **Planning:** when the Architect plans the ticket, set its `status` to `in-progress` and write `branch: <the branch the ticket is planned on>` in its frontmatter, whether that branch was created or reused, run the Notion sync per Section 7, and record the ID in the spec's **Backlog ID** field. When a planning stop is raised before the branch exists, the Architect writes `branch:` before the stop and leaves `status: ready`, so the coordinator can find the stop from the ticket.
+- **Planning:** the Architect writes `branch: <the branch the ticket is planned on>` in the ticket's frontmatter as soon as the branch exists, whether it was created or reused, with `status: ready`. When planning finishes it sets `status` to `in-progress`, runs the Notion sync per Section 7, and records the ID in the spec's **Backlog ID** field. When a planning stop is raised before the branch exists, the Architect writes `branch:` before the stop and leaves `status: ready`, so the coordinator can find the stop from the ticket.
 - **Dependency branch:** for each ID in `depends:`, read `backlog/{ID}-*.md`, else `backlog/archive/{ID}-*.md`, and take its `branch:`.
 
 ## 10. Converting a Legacy Item
