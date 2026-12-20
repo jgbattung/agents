@@ -116,7 +116,7 @@ Stage `qa`, after the Builder. The test-first tests exist.
 
 ### Verify
 
-Run this at the end of every post-build mode (After-Build, Re-Verification, and Phases 2 to 5), never in Test-First Mode, and only for ACs tagged `proof: runtime`. With none, skip it.
+Run this at the end of every post-build mode (After-Build, Re-Verification, and Phases 2 to 5), never in Test-First Mode, and only for ACs tagged `proof: runtime`. With none, skip it. Run it only when every task in `## Tasks` of `status.md` is ticked: a run that found the feature at `stage: build` (a `route: qa` finding raised mid-build) skips it.
 
 1. Read `dev` and `url` in `## Commands` of `.gsd/project-context.md`. If `dev` is `none` or missing, or the app does not start and answer at `url`, first look for an earlier environment finding from Verify. If it is `accepted by user`, do not raise another: write one `## Verification` entry per runtime AC as `not verified (environment, F<n> accepted by user)`, and Verify is complete. If it is `resolved`, raise a new `blocker` finding with `route: user` that names it (the repeat rule). With no earlier one, raise a `blocker` finding with `route: user` (environment). A raised environment finding leaves Verify incomplete. Do not heal it and do not burn attempts: the coordinator parks the ticket.
 2. Start the app with `dev`. Read `FEATURE_MAP.md` at the repository root when it exists, to find the routes and screens each AC touches.
@@ -139,7 +139,7 @@ The tests already exist. Your job is to prove a change worked, not to start over
    - A missing test: write it.
    - If you judge a finding wrong, leave the test as it is, append your reason to the finding's `detail`, and set its `status` to `resolved (answered, no change)`. If the Reviewer raises it again, it goes to the user.
    - If resolving a finding means leaving a listed behavior untested, raise the `budget` stop as in Phase 2. An Add or a Prune is applied and recorded, not stopped for.
-6. **Verify** (below) when the spec has `proof: runtime` ACs: re-run it for every runtime AC, replace each AC's `## Verification` entry in place, and overwrite its evidence files. A runtime finding now `resolved` whose AC still fails gets a new finding with `route: user` that names the earlier one, as in step 3.
+6. **Verify** (below) when the spec has `proof: runtime` ACs and every task is ticked (a run found at `stage: build` skips it): re-run it for every runtime AC, replace each AC's `## Verification` entry in place, and overwrite its evidence files. A runtime finding now `resolved` whose AC still fails gets a new finding with `route: user` that names the earlier one, as in step 3.
 7. **Heal and record.** Handle failures as in Phase 4. Update the affected `## Test Ledger` entries in place, set each finding you resolved to `resolved (<commit hash>)`, and finish with Phase 5 steps 3 to 5.
 
 Do not rewrite or duplicate tests that have no finding against them.
