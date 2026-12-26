@@ -98,7 +98,9 @@ if (!fs.existsSync(primaryGsd)) {
 let backlogOn = false;
 try {
   const ctx = fs.readFileSync(path.join(primaryGsd, 'project-context.md'), 'utf8');
-  backlogOn = /^\s*-\s*Backlog\b[^:\n]*:\s*on\b/im.test(ctx);
+  // Only the Workflow options section counts: a note elsewhere may also start with "Backlog".
+  const options = ctx.split(/^## /m).find((section) => /^Workflow options\b/i.test(section)) ?? '';
+  backlogOn = /^\s*-\s*Backlog\b[^:\n]*:\s*on\b/im.test(options);
 } catch { /* missing file means off */ }
 const primaryBacklog = path.join(primary, 'backlog');
 if (backlogOn && !fs.existsSync(primaryBacklog)) {
