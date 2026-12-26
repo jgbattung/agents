@@ -71,6 +71,7 @@ Notes on the loop:
 
 - Suggestions are never routed. Ignore findings with `severity: suggestion`.
 - After a fix by the Builder or the QA Engineer, the stage they set sends the work back through the later steps (QA re-verification where tests exist, then gates, then the Reviewer). Do not skip a step because it passed before the fix.
+- **A stop cleared without you:** after each role ends, read the `## History` lines it added. If a `stop <type>` line among them is followed by another line from the same run, the stop was answered inside that run and never went through row 1. Do not take the next row. Show the user both lines verbatim, ask whether that answer was theirs, and wait. Continue only when they confirm it; otherwise tell them the run's later changes rest on an answer they did not give, and wait for their direction.
 - **No progress guard:** if the same row fires three times in a row without `status.md` or the findings changing in between, stop and tell the user what is repeating. Do not keep spending runs.
 - When a role ends without having updated `status.md` (it crashed or was interrupted), do not guess. Start a fresh instance of the same role; it resumes from the files.
 
@@ -230,6 +231,7 @@ orca terminal send --terminal <handle> --text '$<skill> Feature: <slug> Branch: 
 orca terminal wait --terminal <handle> --for tui-idle --timeout-ms 540000 --json
 ```
 
+- Wait only with this command. Do not poll `status.md` for a pattern of your own: a line that only mentions the role (`routed to architect`) matches at once, every wait returns within a second, and a role that has just started looks stalled. Judge how long a role has run from the pane's own timer, never from how many waits you made, and never end or restart a working role because it seems slow: tell the user and let them decide.
 - Exit 0 means the pane is idle, not that the role succeeded. Re-read `status.md` and the findings, and take the next row of the loop from them.
 - Exit 1 with `error.code` `timeout` means it is still working. Before waiting again, run `orca worktree ps --agent-wait --json` and find the row whose `address` is the handle. If its `state` is `waiting`, the role is stuck on a question in its own pane, which no role should ask. Tell the user which pane it is, and wait for them.
 - If the pane is idle and the role has not added a `## History` line, wait on the same handle once more before treating it as a role that ended without updating `status.md`.
