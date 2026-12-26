@@ -269,7 +269,7 @@ After the spec is approved, your only actions are merging PRs and answering the 
 1. Complete **Setup**.
 2. In your project, start the spec. The first run in a project also asks for the team's conventions, the test and lint commands, and the workflow options.
    ```
-   /spec <idea, PRD path, GitHub issue, bug, or backlog ID>
+   /spec <idea, PRD path, GitHub issue, bug, backlog ID(s), or epic name>
    ```
 3. Answer the interview rounds, then approve the spec. `/spec` writes the epic spec to `.gsd/specs/` and the tickets to `backlog/`.
 4. Run the pipeline for every ready ticket (inside Orca, `/spec` opens the coordinator for you, to its right). Use `/coordinator <ticket ID>` to run one ticket:
