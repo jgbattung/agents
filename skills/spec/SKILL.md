@@ -1,7 +1,7 @@
 ---
 name: spec
 description: 'The /spec role - interviews the user, researches the codebase, and writes an approved epic spec and its ticket breakdown to .gsd/specs/ and backlog/. Use to start any new work: an idea, a PRD, a bug, or an existing backlog item.'
-argument-hint: [idea, PRD path, GitHub issue, bug, or backlog ID]
+argument-hint: [idea, PRD path, GitHub issue, bug, backlog ID(s), or epic name]
 disable-model-invocation: true
 ---
 
@@ -42,6 +42,7 @@ Work from what you were given:
 - **A backlog ID:** read `backlog/{ID}-*.md`.
   - If it has `spec:`, refuse: "{ID} is already specced: run `/coordinator {ID}`." Stop.
   - If it has no `spec:`, it is a legacy item. Run a short interview (Step 4) on what its description leaves open, then write a spec and one or more tickets that replace it. Convert it per the "Converting a Legacy Item" section of `backlog-protocol`. Items without `spec:` are otherwise left alone.
+- **Several backlog IDs, or an epic name:** for an epic name, the IDs are the items in `backlog/*.md` whose `epic:` field matches it. Read each item. If any has `spec:`, name those IDs as already specced and leave them out. If none is left, stop. The rest are legacy items: treat them together as one epic. Research and interview once for all of them, write one spec, and convert each item per the "Converting a Legacy Item" section of `backlog-protocol`, naming on each the tickets that replace it. Every legacy item must be covered by at least one ticket; say at the approval gate which tickets replace which item.
 - **A bug the user says escaped a shipped feature:** record `escaped-from: <feature slug>` on its ticket. Ask which lint rule, type, test, or gates check would have caught it, and propose that check as its own ticket.
 
 If the request is unclear or missing, ask before going further.
@@ -124,7 +125,7 @@ Revise and present again until the user approves. Nothing is written to `backlog
 ## Step 8 - Write
 
 1. Rename the approved draft to `.gsd/specs/<spec-slug>.md` before any ticket is written. If that path exists by then, stop and ask the user. Tickets' `spec:` names that path.
-2. Create each ticket in `backlog/` per `backlog-protocol` (next IDs, `status: ready`, `spec:`, `depends:`, `risk-tier:`; the Description holds the ticket's slice of the spec). Convert a legacy item if Step 2 called for it.
+2. Create each ticket in `backlog/` per `backlog-protocol` (next IDs, `status: ready`, `spec:`, `depends:`, `risk-tier:`; the Description holds the ticket's slice of the spec). Convert each legacy item Step 2 called for.
 3. Add net-new patterns and discoveries to `.gsd/project-context.md`. Never delete what is there.
 4. Load the `roadmap-generator` skill and regenerate the roadmap. Run the Notion sync per `backlog-protocol` Section 7.
 
