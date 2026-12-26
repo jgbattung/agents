@@ -44,8 +44,11 @@ function projectName(root: string): string {
 
 function readTickets(root: string, project: string): Row[] {
   const gsd = join(root, ".gsd");
-  const hasReview = (slug: string) =>
-    existsSync(join(gsd, `${slug}-review.md`)) || existsSync(join(gsd, "archive", `${slug}-review.md`));
+  // Reviews live in the feature folder, named after the branch. Older ones are flat files named after the ticket.
+  const hasReview = (slug: string, branch?: string) =>
+    (branch !== undefined && existsSync(join(gsd, branch.split("/").pop()!, "review.md"))) ||
+    existsSync(join(gsd, `${slug}-review.md`)) ||
+    existsSync(join(gsd, "archive", `${slug}-review.md`));
 
   const rows: Row[] = [];
   for (const dir of [join(root, "backlog"), join(root, "backlog", "archive")]) {
@@ -65,7 +68,7 @@ function readTickets(root: string, project: string): Row[] {
         status: data.status,
         priority: data.priority ?? null,
         type: data.type,
-        review: hasReview(match[2]),
+        review: hasReview(match[2], data.branch ?? undefined),
       });
     }
   }

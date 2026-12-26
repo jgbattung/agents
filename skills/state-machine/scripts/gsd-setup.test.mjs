@@ -220,6 +220,18 @@ test('with the Backlog option off, creates no backlog anywhere and writes the .g
   assert.equal(fs.readFileSync(path.join(primary, 'orca.yaml'), 'utf8'), EXPECTED_ORCA_YAML);
 });
 
+test('a backlog note outside Workflow options does not turn the Backlog option on', () => {
+  const primary = repo();
+  backlogOption(primary, 'off');
+  fs.appendFileSync(path.join(primary, '.gsd', 'project-context.md'), '\n## Notes\n- Backlog cleanup: on hold\n');
+
+  const result = setup(primary);
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(fs.existsSync(path.join(primary, 'backlog')), false);
+  assert.equal(fs.readFileSync(path.join(primary, 'orca.yaml'), 'utf8'), EXPECTED_ORCA_YAML);
+});
+
 test('with the Backlog option on, upgrades an orca.yaml that is its own old .gsd-only output to list backlog', () => {
   const primary = repo();
   assert.equal(setup(primary).status, 0);
