@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 
-import { buildLedger } from './ledger.mjs';
+import { buildLedger, formatLedger } from './ledger.mjs';
 
 function tempDir() {
   return fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ledger-test-')));
@@ -140,4 +140,71 @@ test('escaped bugs for a feature are the active and archived backlog items whose
 
   assert.equal(feature(ledger, 'alpha').escapedBugs, 3);
   assert.equal(feature(ledger, 'beta').escapedBugs, 0);
+});
+
+// A notes.md whose Findings section holds one entry per { n, route, status, detail }.
+function notesWithFindings(findings) {
+  const entries = findings.map(({ n, route = 'architect', status = 'open', detail = 'expected x, got y' }) =>
+    [
+      `### F${n} - Finding ${n}`,
+      '- source: reviewer',
+      '- severity: important',
+      `- route: ${route}`,
+      '- where: src/a.js:1',
+      '- proof: none',
+      '- catchable-by: test',
+      `- status: ${status}`,
+      `- detail: ${detail}`,
+    ].join('\n'),
+  );
+  return ['# Notes', '', '## Findings', ...entries, '', '## Test Ledger', ''].join('\n');
+}
+
+test('a finding sent to the user counts once per feature, by its route, its accepted status or a coordinator asked-user line', () => {
+  const dirs = project({
+    'by-route': { notes: notesWithFindings([{ n: 1, route: 'user' }, { n: 2 }]).replaceAll('\n', '\r\n') },
+    'by-status': { notes: notesWithFindings([{ n: 1, status: 'accepted by user' }, { n: 2, status: 'resolved (abc1234)' }]) },
+    // F1 was shown twice, then rerouted and resolved. F10 is no longer in notes.md.
+    'by-history': {
+      history: [
+        '- 2026-12-28 coordinator: asked user F1',
+        '- 2026-12-28 coordinator: asked user F1',
+        '- 2026-12-28 coordinator: asked user F10',
+      ],
+      notes: notesWithFindings([{ n: 1, status: 'resolved (abc1234)' }]),
+    },
+    'by-all-signals': {
+      history: ['- 2026-12-28 coordinator: asked user F1'],
+      notes: notesWithFindings([{ n: 1, route: 'user', status: 'accepted by user' }]),
+    },
+    'not-sent': {
+      history: [
+        '- 2026-12-28 builder: the coordinator asked user F1',
+        '- 2026-12-28 coordinator: F1 route changed from user to architect; the user was not asked about F1 itself',
+      ],
+      notes: notesWithFindings([{ n: 1, detail: 'the entry says - route: user and - status: accepted by user' }]),
+    },
+  });
+
+  const ledger = buildLedger(dirs);
+
+  assert.deepEqual(Object.fromEntries(ledger.features.map((f) => [f.feature, f.sentToUser])), {
+    'by-route': 1,
+    'by-status': 1,
+    'by-history': 2,
+    'by-all-signals': 1,
+    'not-sent': 0,
+  });
+  assert.equal(ledger.totals.sentToUser, 5);
+});
+
+test('the text report shows the findings sent to the user for each feature and in the total', () => {
+  const dirs = project({
+    alpha: { notes: notesWithFindings([{ n: 1, route: 'user' }, { n: 2 }]) },
+    beta: { notes: notesWithFindings([{ n: 1, route: 'user' }, { n: 2, status: 'accepted by user' }]) },
+  });
+
+  const report = formatLedger(buildLedger(dirs));
+
+  assert.deepEqual(report.match(/^ {2}sent to user: .*$/gm), ['  sent to user: 1', '  sent to user: 2', '  sent to user: 3']);
 });
