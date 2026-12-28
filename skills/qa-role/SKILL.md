@@ -34,6 +34,34 @@ Take the first item that matches:
 4. The ledger has entries or QA ran before, and something changed (a finding was resolved since QA's last run, a `route: qa` finding is open, Protected Behaviors changed, or QA's last `## History` line says `verify incomplete`): follow **Re-Verification Mode**.
 5. Otherwise this is a first run with no earlier tests (a feature planned before test-first): continue with Phase 2, and run **Verify** after Phase 4 and before Phase 5.
 
+## Which Tests to Run
+
+Read the Auto-merge option (`## Workflow options`, as the `state-machine` skill defines it) at the start of the run.
+
+- **Off:** every suite run uses the full test command.
+- **On:** the named CI checks run the full suite before the merge, so "the suite", "the full suite", "the existing suite" and "the test command", here and in the `testing-standards` skill, mean the **related tests**:
+  1. every test file the feature added or changed (`git diff --name-only <base-ref>...HEAD` plus uncommitted files, with the base ref as `state-machine` Section 3 defines it);
+  2. every test that protects a listed Protected Behavior, existing ones included;
+  3. every test named by a finding in `notes.md`, whatever its status, including tests named in the failing CI output of a `source: coordinator` finding;
+  4. the existing tests that cover the files the feature changed, deleted files included, found with the runner's own related-files option when it has one, else by searching the tests for uses of the changed code.
+
+  Work the set out again before each suite run, because the run itself adds tests.
+- **Fallback:** when the runner cannot select tests, or you cannot tell which tests cover a changed file (for example shared configuration or test setup), every suite run of this QA run uses the full test command. A changed file that you know no test covers, such as prose, is not a fallback.
+
+Steps that run only the new tests, or no tests, stay as they are.
+
+### The Final Run
+
+This applies with Auto-merge on, in every mode that runs the suite after the build (After-Build, Re-Verification, and the first run through Phases 2 to 4), not in Test-First Mode or verification-only.
+
+- The final run is a run of the set above (or of the full test command under the fallback) made after the last change to any test file or test configuration in this QA run, heals included. When nothing changed since the last such run, that run is the final run and is not repeated. When a failure in it is healed, or a test is changed for any other reason, run again: the new run is the final run. The limit of two heal attempts per failure still holds.
+- It comes before findings are raised from test results, before any finding is set to resolved, and before Phase 5. Earlier runs only guide the healing. Phase 5 never starts a test run.
+- Classify every red test in it by Phase 4, tests written or strengthened in this QA run included, and raise the findings from it alone, one per failure.
+  - A test that is the `proof` of a resolved finding and is still red is raised with `route: user`, as Re-Verification Mode step 3 says.
+  - A test you wrote or strengthened for a `route: qa` finding that is red on an implementation bug is a new Category B `blocker` with that test as `proof` and the route the `state-machine` skill gives. The `route: qa` finding itself is resolved, because its test work is done. If that test is still red as Category A or C after two attempts, the new `blocker` takes `route: architect` and the `route: qa` finding is resolved in the same way.
+- When the run found the feature at `stage: build`, the expected-red allowance of Re-Verification Mode step 3 applies to the final run unchanged: conditions (a), (b) and (c) decide what is raised, and the rest is counted as expected red.
+- In After-Build Mode the re-run in step 6 is the final run, repeated only if a test changes after it.
+
 ## Phase 2: The Test Ledger
 
 Build the ledger before writing any test.
@@ -82,6 +110,8 @@ Record a finding in `## Findings` of `notes.md`, in the format and with the rout
 - **Every Category A or C failure that still fails after two attempts.** Severity `blocker`, route `architect`.
 - **Non-blocking improvements** you noticed (naming, minor refactors, bloat outside your reach). Severity `suggestion`.
 
+With Auto-merge on, findings from test results wait for the final run (see Which Tests to Run).
+
 You do not stop for findings. Record them, finish the run, and let them be routed.
 
 ## Phase 5: Record and Commit
@@ -90,7 +120,14 @@ You do not stop for findings. Record them, finish the run, and let them be route
 2. **Not tested.** Write `## Not Tested`: every behavior left untested or left as a manual check by the user's decision, with its reason. Add any skipped tests seen in the runner output, and for each whether this branch introduced the skip.
 3. **Commit.** Load the `git-standards` skill. Stage every test file you created, changed, or deleted, and any test configuration you changed - never a product or source file. Commit in its format, including Rule Zero. When Category B findings exist, still commit the tests, including the failing ones, and say so in the commit body: the fix is verified against them. Do not push. If there is nothing to commit, say so.
 4. **Status.** In Test-First Mode set `stage: build`. In Re-Verification Mode, when you found the feature at `stage: build` (a `route: qa` finding raised mid-build), leave `stage: build` unchanged. Otherwise, when Verify is incomplete at the end of this run, set `stage: qa` instead of `gates` and include `verify incomplete` in the History outcome, so the coordinator handles the `route: user` finding and then returns to QA. Otherwise set `stage: gates` in `status.md` whether the suite is green or not - open findings are routed from `notes.md`, not from the stage. Set `stop: none` and append your `## History` line stating green, or the number of blocker findings raised. Start the outcome with `test-first:` in Test-First Mode and `after-build:` in After-Build Mode, so later runs can tell which runs happened.
-5. **Summary.** End with the suite result, the tests added and pruned, and each finding raised with its number.
+   With Auto-merge on, every `## History` line of this role, in every mode and at a `budget` stop, ends its outcome with exactly one of these statements, chosen by what this run did, not by its mode:
+   - related tests ran: `full suite left to PR CI; local tests: related only, <pass> pass, <fail> fail at <commit>`
+   - only the new tests ran (Test-First Mode): `full suite left to PR CI; local tests: new tests only, <pass> pass, <fail> fail at <commit>`
+   - no test ran (verification-only, or a stop before any run): `full suite left to PR CI; local tests: none`
+   - the full test command ran, under the fallback only: `full suite ran locally: <pass> pass, <fail> fail at <commit>`
+
+   The counts are those of the final run, or in Test-First Mode of the last run of the new tests after their last change, taken from output you read. The rest of the outcome agrees with that run: `green` only when it has no failure and this QA run raised no blocker (Verify and test integrity included), otherwise the number of blocker findings raised, plus `N expected red (unbuilt tasks)` where that allowance applied, so that every failure counted is a finding or expected red. At a `budget` stop with changes since the last run, do not run again: the statement is then `full suite left to PR CI; local tests: none since the last change`. `<commit>` is the short ID of `HEAD` after step 3. "Green" then describes the tests named in the statement. The `test-first:` and `after-build:` prefixes and `verify incomplete` keep their place.
+5. **Summary.** End with the suite result, the tests added and pruned, and each finding raised with its number. With Auto-merge on, it makes the same statement about the full suite and the local tests as the `## History` line.
 
 ## Test-First Mode
 
@@ -138,6 +175,7 @@ The tests already exist. Your job is to prove a change worked, not to start over
 1. **Establish what changed.** From `notes.md`, list the findings that were open at your last run and are now `resolved`, any open findings with `route: qa`, and any new entries in the spec's **Protected Behaviors**. From `status.md` and `git log`, list the commits made since your last test commit.
 2. **Check test integrity.** Run `git log --oneline -- <each test file you committed>` and diff those files against your last commit of them. If the Builder edited, weakened, skipped, or deleted any of your tests without a plan task explicitly instructing it, raise a `blocker` finding with route `architect` - a suite that is green because the test changed proves nothing. A deletion you made yourself and recorded as a prune is not a violation.
 3. **Run the full suite** and read the full output. For each resolved finding whose `proof` is a test, confirm its failing test now passes. A resolved mockup-mismatch finding has an evidence pair as `proof` and no test: step 6's recapture and the Reviewer's next judgment confirm it, and QA does not judge match. If a test does not pass, the fix did not work: raise a new finding with `route: user` that names the earlier one, so the user decides. When this run found the feature at `stage: build`, the build is not finished: classify (Phase 4) and raise findings only for failing tests that are (a) the subject of a finding resolved or answered in this run, (b) named in the `<verify>` of a ticked task, or (c) not committed in your `test-first:` run (an earlier, already green test). Any other red test-first test belongs to an unticked task: it is expected red, raises no finding, and is counted in the summary and the History outcome as "N expected red (unbuilt tasks)". The expected-red allowance ends when every task is ticked.
+   With Auto-merge on, findings from test results wait for the final run (see Which Tests to Run).
 4. **Cover new behavior.** For a new Protected Behaviors entry that no existing test protects, write tests for that behavior alone, each with its failure statement.
 5. **Resolve `route: qa` findings.**
    - A `[Test Quality]` finding: strengthen, merge, or prune the test as the testing-standards skill directs. When the finding is that a failure statement does not hold, strengthen the test until it does and correct the statement.
@@ -146,7 +184,7 @@ The tests already exist. Your job is to prove a change worked, not to start over
    - If you judge a finding wrong, leave the test as it is, append your reason to the finding's `detail`, and set its `status` to `resolved (answered, no change)`. If the Reviewer raises it again, it goes to the user.
    - If resolving a finding means leaving a listed behavior untested, raise the `budget` stop as in Phase 2 (commit first, as `## Stops` says). An Add or a Prune is applied and recorded, not stopped for.
 6. **Verify** (below) when the spec has `proof: runtime` ACs and every task is ticked (a run found at `stage: build` skips it): re-run it for every runtime AC, following Verify's re-run step.
-7. **Heal and record.** Handle failures as in Phase 4. Update the affected `## Test Ledger` entries in place, set each finding you resolved to `resolved (<commit hash>)`, and finish with Phase 5 steps 3 to 5. When the feature was at `stage: build`, the same scope applies to Phase 4: a red test that is expected red (unbuilt tasks) is not healed and raises no finding.
+7. **Heal and record.** With Auto-merge on, heal the failures and make and classify the final run before you update findings and start Phase 5. Handle failures as in Phase 4. Update the affected `## Test Ledger` entries in place, set each finding you resolved to `resolved (<commit hash>)`, and finish with Phase 5 steps 3 to 5. When the feature was at `stage: build`, the same scope applies to Phase 4: a red test that is expected red (unbuilt tasks) is not healed and raises no finding.
 
 Do not rewrite or duplicate tests that have no finding against them.
 
