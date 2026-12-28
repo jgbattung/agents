@@ -77,6 +77,24 @@ function refExists(ref, cwd) {
   }
 }
 
+/**
+ * The ref the branch is compared with: origin/<base> when it exists, else the
+ * local base, which goes stale when PRs merge on the remote. The fetch is best
+ * effort (offline is fine) and names its destination, because a fetch by branch
+ * name can leave origin/<base> stale.
+ */
+function resolveBaseRef(base, cwd) {
+  try {
+    execFileSync('git', ['fetch', '--quiet', 'origin', `+refs/heads/${base}:refs/remotes/origin/${base}`], {
+      cwd,
+      stdio: 'ignore',
+    });
+  } catch {
+    /* offline, no access or no origin: use what is already here */
+  }
+  return refExists(`origin/${base}`, cwd) ? `origin/${base}` : base;
+}
+
 /** Lines the branch added, as { file, line, text }, from a zero-context diff. */
 export function parseAddedLines(diff) {
   const added = [];
@@ -197,23 +215,12 @@ export function runGates({ cwd = process.cwd(), base, test, lint, protectedPaths
     }
   }
 
-  // Compare against the remote copy of the base when there is one; the local
-  // base branch is often stale. The fetch is best effort (offline is fine).
-  let freshnessRef = base;
-  if (!base.includes('/') && refExists(`origin/${base}`, cwd)) {
-    try {
-      git(['fetch', '--quiet', 'origin', base], cwd);
-    } catch {
-      /* offline or no access: compare against what is already here */
-    }
-    freshnessRef = `origin/${base}`;
-  }
-  const behind = Number(git(['rev-list', '--count', `HEAD..${freshnessRef}`], cwd).trim());
+  const behind = Number(git(['rev-list', '--count', `HEAD..${base}`], cwd).trim());
   if (behind > 0) {
     warnings.push({
       check: 'branch-freshness',
-      where: freshnessRef,
-      detail: `${freshnessRef} is ${behind} commit(s) ahead of this branch. A rebase may be needed.`,
+      where: base,
+      detail: `${base} is ${behind} commit(s) ahead of this branch. A rebase may be needed.`,
     });
   }
 
@@ -343,14 +350,15 @@ function main() {
     return 2;
   }
   const cwd = process.cwd();
-  if (!refExists(values.base, cwd)) {
+  const base = resolveBaseRef(values.base, cwd);
+  if (!refExists(base, cwd)) {
     process.stderr.write(`Base branch "${values.base}" does not exist in this repository.\n`);
     return 2;
   }
 
   const gateResult = runGates({
     cwd,
-    base: values.base,
+    base,
     test: values.test,
     lint: values.lint,
     protectedPaths: values.protected ? values.protected.split(',').map((p) => p.trim()).filter(Boolean) : [],

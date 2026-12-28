@@ -33,7 +33,7 @@ Where the values come from:
 
 | Flag | Source |
 |---|---|
-| `--base` | The **Base Branch** in `.gsd/<slug>/spec.md` |
+| `--base` | The **Base Branch** in `.gsd/<slug>/spec.md`, as a plain branch name. The script compares with `origin/<base>`, after a best-effort fetch, when that ref exists, else with the local base |
 | `--test`, `--lint` | The `## Commands` section of `.gsd/project-context.md`. Omit the flag when the entry is `none` |
 | `--protected` | The **Protected files** entry of `## Conventions` in `.gsd/project-context.md`, comma-separated. Omit when there are none |
 | `--notes` | Always pass it. The script records its own findings, so no role has to restate them |
@@ -52,7 +52,7 @@ Add `--json` for a machine-readable result.
 | `protected-file` - CI or deploy configuration, a dependency manifest or lockfile, build configuration, or a path given with `--protected` was changed | Warning | none |
 | `branch-freshness` - the base branch has commits this branch does not | Warning | none |
 
-"A line this branch added" means a `+` line of `git diff <base>...HEAD`. Anything that was already there is not the branch's doing and is not flagged.
+"A line this branch added" means a `+` line of `git diff <base-ref>...HEAD`, where the base ref is `origin/<base>` or the local base as the `--base` row says. Anything that was already there is not the branch's doing and is not flagged.
 
 ## Reading the Result
 
@@ -65,7 +65,7 @@ Add `--json` for a machine-readable result.
   - no match: written as a new finding with its normal route.
 
   `test` and `lint` failures have no location, so they are never honored or escalated: each failing run without an open finding for that check writes a new one.
-- **Exit 2:** the script was called wrongly (missing `--base`, or a base branch that does not exist). Fix the call.
+- **Exit 2:** the script was called wrongly (missing `--base`, or a base branch that exists neither on `origin` nor locally). Fix the call.
 
 Warnings never block. A protected-file warning for a file the plan explicitly called for needs no action. Every other warning is listed in the PR description under "Sensitive Files Changed" or mentioned to the user.
 
