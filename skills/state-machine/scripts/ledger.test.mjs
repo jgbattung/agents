@@ -200,7 +200,7 @@ test('a finding sent to the user counts once per feature, by its route, its acce
 
 test('the text report shows the findings sent to the user for each feature and in the total', () => {
   const dirs = project({
-    alpha: { notes: notesWithFindings([{ n: 1, route: 'user' }]) },
+    alpha: { notes: notesWithFindings([{ n: 1, route: 'user' }, { n: 2 }]) },
     beta: { notes: notesWithFindings([{ n: 1, route: 'user' }, { n: 2, status: 'accepted by user' }]) },
   });
 
