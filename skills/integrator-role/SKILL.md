@@ -94,13 +94,17 @@ With Auto-merge on, its Options are these four, each on its own:
 3. Edit `pr.md` first.
 4. Change the code, which goes to the Architect.
 
-Recommend "Ship only" when there are manual steps before the merge, otherwise "Ship and merge". A bare approval ("approve", "yes") means the Recommended option.
+Recommend "Ship only" when there are manual steps before the merge, otherwise "Ship and merge". A bare approval ("approve", "yes") means the Recommended option of the stop that was answered.
 
 A pointer to `pr.md` alone is not a valid stop block.
 
 ## Run 2: Ship
 
-For tier 3, run this only on the user's approval. Tiers 1 and 2 arrive here from Run 1 step 4 without a stop. If the answer asks for changes to the draft, edit `pr.md`, stop again with `ship-approval`, and show the new draft. If the answer asks for a change to the code, that is unplanned work: record it in `notes.md` as a finding with `source: user`, `severity: important`, `route: architect`, `status: open`, and the user's words verbatim in `detail`, then say it goes to the Architect, set `stop: none` and `stage: review`, and end your run. The finding is what routes it; a `## History` line alone does not.
+For tier 3, run this only on the user's approval. Tiers 1 and 2 arrive here from Run 1 step 4 without a stop.
+
+For tier 3, before clearing the stop, read from the stop block the checked commit, its Options and its Recommended line. Interpret the whole answer (a number, a name or a bare approval) by that block, never by the menu the current Auto-merge option would give: the two menus number their options differently, so this covers editing `pr.md` and changing the code too. The merge choice is **Ship and merge** only when the answered stop offered that option and the answer selects it: by its number, by its name, or by a bare approval or "you decide" when it is that stop's Recommended. Every other approval is **Ship only**, including any approval of a stop that did not offer "Ship and merge".
+
+If the answer asks for changes to the draft, edit `pr.md`, stop again with `ship-approval`, and show the new draft. If the answer asks for a change to the code, that is unplanned work: record it in `notes.md` as a finding with `source: user`, `severity: important`, `route: architect`, `status: open`, and the user's words verbatim in `detail`, then say it goes to the Architect, set `stop: none` and `stage: review`, and end your run. The finding is what routes it; a `## History` line alone does not.
 
 For tier 3, any change to the branch after approval, including a fix for failed CI or a resolved conflict, needs a new `ship-approval`. The one exception is the coordinator's clean base update at `stage: merge`, which never returns here.
 
@@ -113,9 +117,9 @@ For tier 3, any change to the branch after approval, including a fix for failed 
    ```
    If `gh pr create` fails (not authenticated, no remote), do not retry blindly and do not set `stage: done`. Record a finding in `notes.md` with `source: integrator`, `severity: blocker`, `route: user`, `status: open`, the error in `detail`, and that the user may fix the cause or open the PR from `pr.md`. Leave `stage: ship`, set `stop: none`, append the `## History` line, and end. The rerun at `stage: ship` finds the PR (step 3) or opens it.
 5. **Confirm the hand-off**, for an opened and for an existing PR. First run `gh pr view <branch> --json number,url,state,headRefOid`: `headRefOid` must be the checked commit. If it differs, apply step 3's rule (one more query after a short wait, then the same finding). Then `git rev-parse HEAD` must be the checked commit. If the local branch has moved, write no `merge:` line, do no backlog step and no record, and go back to Run 1: the new commit needs its own gates and, for tier 3, its own `ship-approval`.
-   Once both hold, with Auto-merge on, write `merge: <auto | user> pr=<number> head=<checked commit>` in `status.md`, before the backlog step. Write the ID you just confirmed; never read `HEAD` again for it. Replace an older line completely: `head` and choice both come from this run. The choice is `auto` for tiers 1 and 2; for tier 3 it is `auto` for "Ship and merge" and `user` for "Ship only". Write no line for a PR already `MERGED`.
+   Once both hold, with Auto-merge on, write `merge: <auto | user> pr=<number> head=<checked commit>` in `status.md`, before the backlog step. Write the ID you just confirmed; never read `HEAD` again for it. Replace an older line completely: `head` and choice both come from this run. The choice is `auto` for tiers 1 and 2; for tier 3 it is the merge choice above: `auto` for Ship and merge, `user` for Ship only. The Auto-merge option as it is now decides only whether a line is written; it never raises the choice. Write no line for a PR already `MERGED`.
 6. **Backlog (optional).** Only when all of these hold: a PR whose head is the checked commit exists for the branch, `## Workflow options` in `project-context.md` has the Backlog option `on`, and the spec's **Backlog ID** is not `none`. Then load the `backlog-protocol` skill and follow its "Closing an Item After Its PR Opens" section. An item already in `backlog/archive/` with `status: done` is skipped. Never mark work as shipped when it did not ship.
-7. **Record.** With Auto-merge on, set `stage: merge`; with it off, or for a PR already `MERGED`, set `stage: done`. Set `stop: none` and append a `## History` line with the PR URL. Neither stage is written without a PR URL.
+7. **Record.** Set `stage: merge` when `status.md` has a `merge:` line whose `head` is the checked commit and the PR is not already `MERGED`, else `stage: done`. Do not read the Auto-merge option again here: turned on since step 5, it would give `stage: merge` with no line, and turned off, the coordinator hands the PR to the user. Set `stop: none` and append a `## History` line with the PR URL. Neither stage is written without a PR URL.
 
 End with the PR URL, the warnings that were carried into the description, and any backlog item closed.
 
