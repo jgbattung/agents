@@ -232,6 +232,27 @@ test('reports only the branch\'s own changes when the base moved on origin and b
   );
 });
 
+test('compares with the base on origin when the repository has no local copy of it', () => {
+  const cwd = repo();
+  const origin = path.join(fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'gates-origin-'))), 'origin.git');
+  git(cwd, 'init', '-q', '--bare', origin);
+  git(cwd, 'remote', 'add', 'origin', origin);
+  git(cwd, 'push', '-q', 'origin', 'main');
+  // Neither main nor origin/main is left here: only the remote has the base.
+  git(cwd, 'branch', '-q', '-D', 'main');
+  git(cwd, 'update-ref', '-d', 'refs/remotes/origin/main');
+  write(cwd, 'src/feature.js', `${CONSOLE_CALL}\n`);
+  commit(cwd, 'feat: add feature');
+
+  const result = gates(cwd);
+
+  assert.equal(result.status, 1);
+  assert.deepEqual(
+    result.failures.map((f) => `${f.check} ${f.where}`),
+    ['debug-leftover src/feature.js:1'],
+  );
+});
+
 test('--notes appends findings in the finding format, numbered after existing ones', () => {
   const cwd = repo();
   write(cwd, 'src/app.js', `export const one = 1;\n${CONSOLE_CALL}\n`);
