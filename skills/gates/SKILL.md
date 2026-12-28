@@ -34,7 +34,8 @@ Where the values come from:
 | Flag | Source |
 |---|---|
 | `--base` | The **Base Branch** in `.gsd/<slug>/spec.md`, as a plain branch name. The script compares with `origin/<base>`, after a best-effort fetch, when that ref exists, else with the local base |
-| `--test`, `--lint` | The `## Commands` section of `.gsd/project-context.md`. Omit the flag when the entry is `none` |
+| `--test` | The `test` entry of `## Commands` in `.gsd/project-context.md`. Omit the flag when the entry is `none`, or when Auto-merge is on (`## Workflow options`, as `state-machine` defines it), because the named CI checks then run the full suite before the merge. Read the option from the file at every run, never from memory |
+| `--lint` | The `lint` entry of `## Commands`. Omit the flag only when the entry is `none` |
 | `--protected` | The **Protected files** entry of `## Conventions` in `.gsd/project-context.md`, comma-separated. Omit when there are none |
 | `--notes` | Always pass it. The script records its own findings, so no role has to restate them |
 
@@ -44,7 +45,7 @@ Add `--json` for a machine-readable result.
 
 | Check | Result | Finding route |
 |---|---|---|
-| `test` - the test command exits non-zero | Fails | architect |
+| `test` - the test command exits non-zero (not run with Auto-merge on) | Fails | architect |
 | `lint` - the lint command exits non-zero | Fails | direct |
 | `skip-marker` - a skipped, focused, or pending test on a line this branch added, in a test file | Fails | qa |
 | `debug-leftover` - console output, a debugger statement, or an unresolved marker comment on a line this branch added, outside prose and data files | Fails | direct |
@@ -66,6 +67,8 @@ Add `--json` for a machine-readable result.
 
   `test` and `lint` failures have no location, so they are never honored or escalated: each failing run without an open finding for that check writes a new one.
 - **Exit 2:** the script was called wrongly (missing `--base`, or a base branch that exists neither on `origin` nor locally). Fix the call.
+
+With Auto-merge on, a pass says nothing about the tests, and the caller's `## History` line, pass or fail, says `full suite left to PR CI (<check names>)` with the check names from the option. No line may claim that the tests or the full suite passed in that run. This holds also when the `test` entry is `none`. With Auto-merge off, the line carries no such statement, also when `--test` was omitted because the entry is `none`.
 
 Warnings never block. A protected-file warning for a file the plan explicitly called for needs no action. Every other warning is listed in the PR description under "Sensitive Files Changed" or mentioned to the user.
 
