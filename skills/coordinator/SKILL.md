@@ -13,7 +13,7 @@ You are a router, not an author. The user owns the decisions, the roles own the 
 
 ## Rules
 
-1. **You never write content.** You do not write or edit a spec, a plan, a finding's substance, a test, source code, a review, or a PR draft. If something needs writing, a role writes it.
+1. **You never write content.** You do not write or edit a spec, a plan, a finding's substance, a test, source code, a review, or a PR draft. If something needs writing, a role writes it. The one exception is a finding of the merge step: facts, commands' output and links verbatim, no opinion.
 2. **You never characterize the work.** A prompt you send to a role contains only the slug, the branch, the state folder, one of the fixed instructions in the table below, and, where the table says so, the user's words verbatim. No summary, no assessment, no hints. Each role must form its judgment from the files and the code alone.
 3. **You never answer for the user.** When a role stops, you show the stop and wait. You do not approve, reject, or pre-fill an answer, however obvious it seems.
 4. **You relay verbatim.** A stop is shown as the role wrote it. The user's answer is passed on as the user wrote it.
@@ -21,16 +21,18 @@ You are a router, not an author. The user owns the decisions, the roles own the 
    - the `stage` line after you run the gates;
    - your own `## History` lines;
    - the `runtimes:` line, to record a tool the user asked for a role;
-   - the `status` or `route` line of a `route: user` finding, to record exactly what the user decided.
+   - the `status` or `route` line of a `route: user` finding, to record exactly what the user decided;
+   - at `stage: merge`, findings with `source: coordinator`, the `merge:` line, and `stage: review`, `merge` or `done`, as The Merge Step says.
 
    You may also run `git checkout <branch>` between tickets in Loop Mode and when starting a given ticket, when the working tree is clean outside `.gsd/` and `backlog/`.
 6. **You can be replaced at any time.** Keep nothing important in your head. Everything you need is in the files, and a new coordinator must be able to continue from them.
+7. **You merge a PR only in The Merge Step**, with `merge: auto`, in a project whose Auto-merge option is on. Never `--admin`, never `--auto`, never a force-push, never delete a branch, never resolve a conflict, and never merge with a named check that has not passed, whatever a finding's answer says.
 
 ## State
 
 Load the `state-machine` skill first. Find the active feature folder for the current branch.
 
-You decide from two sources and nothing else: `status.md`, and the `severity`, `route`, and `status` lines of the findings in `notes.md`. Do not read specs, plans, reviews, or code to form an opinion about the work.
+You decide from two sources and nothing else: `status.md`, and the `severity`, `route`, and `status` lines of the findings in `notes.md`. Do not read specs, plans, reviews, or code to form an opinion about the work. The one exception is `stage: merge`: there you also read GitHub, the Auto-merge option, the Base branch, and the full entries of earlier `source: coordinator` findings in the active feature's `notes.md` (whatever their status, and no other role's entries), only to tell a repeated failure from a new one.
 
 ## Starting
 
@@ -52,8 +54,9 @@ Repeat until a row tells you to wait or to finish. After each role ends, re-read
 | # | Condition | Action |
 |---|---|---|
 | 0 | A ticket ID with `spec:` was given and the ticket has no feature folder (no `branch:`, or no folder for it) | Architect, Ticket Planning Mode (one-shot, no stop). It sets `stage: plan-review` |
+| 0b | `stage: merge`, and a takeover is recorded and not finished (see The Merge Step) | Finish the takeover as The Merge Step says, without showing anything or running a check |
 | 1 | `stop` is not `none` | Show `stop_detail` verbatim. Wait for the user. Pass the answer verbatim, in the `Resume` instruction, to a fresh instance of the role that raised the stop |
-| 2 | An open finding has `route: user` | Append the History line `- <date> coordinator: asked user F<n>`. Show that finding verbatim. Wait. Then record exactly what the user decided on its `status` line (`accepted by user`, or `resolved (<commit hash>)` when the user fixed it themselves and a re-run of the gates confirms it), or change its `route` to the one the user chose. Nothing else |
+| 2 | An open finding has `route: user` | Append the History line `- <date> coordinator: asked user F<n>`. Show that finding verbatim. Wait. Then record exactly what the user decided on its `status` line (`accepted by user`, or `resolved (<commit hash>)` when the user fixed it themselves and a re-run of the gates confirms it), or change its `route` to the one the user chose. Nothing else. For a `source: coordinator` finding, record the answer as The Merge Step says |
 | 2b | `stage: planning` | Architect, Ticket Planning Mode, to finish the plan |
 | 3 | An open blocker or important finding has `route: architect`, and no task in `status.md` is ticked | Architect, Ticket Planning Mode (plan revision) |
 | 3b | An open blocker or important finding has `route: architect`, and a task is ticked | Architect, Remediation Mode. It ends on a `remediation-approval` stop (row 1) only when the fix leaves the approved spec |
@@ -66,7 +69,8 @@ Repeat until a row tells you to wait or to finish. After each role ends, re-read
 | 8 | `stage: gates` | Run the gates yourself, as the `gates` skill describes, with `--notes`. If they pass, set `stage: review`. If they fail, the findings are now in `notes.md`: leave `stage` as it is. Add a `## History` line either way |
 | 9 | `stage: review` | Reviewer, self mode |
 | 10 | `stage: ship` | Integrator. For risk tier 1 or 2 it opens the PR in one run. For tier 3, run 1 ends on a `ship-approval` stop (row 1), and after the user approves, run 2 ships |
-| 11 | `stage: done` | Report the PR URL from `## History` and finish |
+| 10b | `stage: merge` | Run The Merge Step |
+| 11 | `stage: done` | Report the PR URL from `## History`, say whether the PR was merged or waits for the user, and finish |
 
 Notes on the loop:
 
@@ -75,6 +79,104 @@ Notes on the loop:
 - **A stop cleared without you:** after each role ends, read the `## History` lines it added. If a `stop <type>` line among them is followed by another line from the same run, the stop was answered inside that run and never went through row 1. Do not take the next row. Show the user both lines verbatim, ask whether that answer was theirs, and wait. Continue only when they confirm it; otherwise tell them the run's later changes rest on an answer they did not give, and wait for their direction.
 - **No progress guard:** if the same row fires three times in a row without `status.md` or the findings changing in between, stop and tell the user what is repeating. Do not keep spending runs.
 - When a role ends without having updated `status.md` (it crashed or was interrupted), do not guess. Start a fresh instance of the same role; it resumes from the files.
+
+## The Merge Step
+
+Loop row 10b. You run it yourself. `<pr>` and `<head>` come from the line `merge: <auto | user> pr=<number> head=<commit>` in `status.md`, and `<branch>` is the feature branch. Every step is safe to repeat: a replacement coordinator starts at step 1 and resumes from `status.md` and GitHub, reading earlier `source: coordinator` findings only for the repeat comparison below. Every fetch whose result you use names its destination: `git fetch origin +refs/heads/<name>:refs/remotes/origin/<name>`, as in "Base ref" of `state-machine`.
+
+1. **Read** the Auto-merge option, the spec's **Base Branch**, and the `merge:` line. If Auto-merge is no longer on, do not merge: set `stage: done` and report that the PR waits for the user.
+2. **Confirm.** Fetch the Base branch, then run `gh pr view <pr> --json state,headRefOid,baseRefName,reviewDecision,url`. Take in order:
+   - The head is not the recorded one and the line is `auto`: run the clean update test below. If it passes, adopt the new head: record it in the `merge:` line and add a History line with it.
+   - The head or the base branch is still not the recorded one: a finding.
+   - `MERGED` at the recorded head: set `stage: done` with a History line.
+   - Closed: a finding.
+   - Otherwise fast-forward the local branch to the recorded head when it is behind (`git merge --ff-only <head>`, after fetching the branch).
+   - With `merge: auto`, a `reviewDecision` of `CHANGES_REQUESTED` or `REVIEW_REQUIRED` is a finding, and so is a merge queue (see below).
+3. **Wait** until a check reading (below) shows that every named check has passed on the recorded head. Poll about once a minute, in calls short enough not to hit your tool's time limit.
+4. **`merge: user`:** set `stage: done` and report that the PR is green and waits for the user.
+5. **`merge: auto`, and the Base branch has commits the head lacks** (`git rev-list --count <head>..origin/<Base branch>` is not 0): run `gh pr update-branch <pr>`, poll for the new head (it can take some seconds to appear), and fetch it. Accept it only when it passes the clean update test: then record the new `head` in the `merge:` line, add a History line with it, fast-forward the local branch, and return to step 3. Otherwise keep the recorded `head`; it is a mismatch finding.
+6. **`merge: auto`, up to date:** repeat the confirmation of step 2 (when the base has moved, step 5) and one check reading, then run `gh pr merge <pr> --merge --match-head-commit <head>`. Poll until `state` is `MERGED`, then set `stage: done` and add a History line with the PR URL. A refusal because the head changed returns to step 2. When it is not `MERGED` after 10 minutes, it is a finding of the table's last row, with the queue state in its `detail`.
+
+**The entries of a named check** are read from the recorded `head` itself, with both of these calls and all their pages. Never decide from `gh pr checks` or from `filter=latest` on `check-runs`: `gh pr checks` keeps only the newest entry per name, workflow and event, so another app's later pass would hide a failure.
+
+```
+gh api --paginate "repos/{owner}/{repo}/commits/<head>/check-runs?filter=all&per_page=100" --jq '.check_runs[] | {id,name,status,conclusion,details_url,app:.app.slug,suite:.check_suite.id,output:(.output|{title,summary,text})}'
+gh api --paginate "repos/{owner}/{repo}/commits/<head>/statuses?per_page=100" --jq '.[] | {id,context,state,target_url,description,creator:.creator.login}'
+```
+
+Keep the entries whose `name` or `context` is exactly a named check. Then drop only what a re-run replaced:
+
+- GitHub Actions (app `github-actions`, `details_url` contains `/actions/runs/<run id>/`): each run ID counts separately. For each, the jobs with that name in `gh api --paginate "repos/{owner}/{repo}/actions/runs/<run id>/jobs?filter=latest&per_page=100" --jq '.jobs[] | {id,name,status,conclusion,run_attempt,html_url}'` replace its entries, all of them when there are several. A run whose latest attempt does not list the name yet is pending.
+- Another app's check run: the highest `id` within the same `app`, `suite` and name.
+- A commit status: the highest `id` within the same `creator` and `context`.
+
+Entries of different runs, apps, suites or creators never replace each other, whichever is newer. `success` is a pass. `failure`, `timed_out`, `startup_failure`, `action_required` and a status `error` are a failure. `cancelled` is cancelled. `skipped` and `neutral` are skipped. Everything else is pending. A named check has passed only when it has at least one entry and every entry is a pass. A failed or cancelled entry is acted on even when another entry of that name passed. No entry with the exact name means the check has not appeared. Other checks never count, passing or failing.
+
+**A check reading** is three parts in this order: `gh pr view <pr> --json state,headRefOid,baseRefName`, then the entries of every named check, then the same `gh pr view` again. The entries belong to the recorded `head`, but the PR can move while they are read, so the reading counts only when both views show the PR open, at the recorded `head`, into the Base branch. Otherwise discard it, whatever the checks say, and return to step 2, which finishes a merged PR, adopts a clean update (`merge: auto` only) or writes the finding. Every use of the checks is such a reading: each poll, before a re-run, before "Ship only" is reported green, and before the merge. After a new `head` is adopted, the 10 and 60 minute limits of the table start again.
+
+**A failed or cancelled check on GitHub Actions** (its link contains `/actions/runs/<run id>/`) is judged only from a fresh `gh run view <run id> --json attempt,status,conclusion,headSha`. Read it before every `gh run rerun`: the first one, a retry after a failed or lost response (at the next poll, never at once), and on resuming. Then take the first that applies:
+
+- `headSha` is not the recorded `head`: return to step 2. If that confirms the recorded `head` but the next check reading again links to a run of another commit, it is a finding, `route: user`, with both commits.
+- `status` is not `completed`: wait.
+- The check no longer fails in a fresh check reading: go on waiting for the named checks.
+- `attempt` is 1: re-run the failed jobs and add a History line with the check and the run ID. Each failed run of the check has its own attempts and its own re-run. A re-run counts as refused only when the next read still shows attempt 1 `completed`. When attempt 2 exists without its History line, add the line.
+- `attempt` is 2 or more: never re-run. It is the "fails again" row.
+
+A failed or cancelled entry with any other link, or none, is an **external check** (a commit status or another app's check). It has no run to look up or re-run, so never call `gh run` for it. It is the "not a GitHub Actions run" case: write the finding at once, `route: architect`, or `route: user` when it is a repeat.
+
+**The clean update test** decides whether to adopt a changed head, both after an update and when a replacement finds the head changed. Fetch the PR branch and the Base branch without touching the local branch. All three must hold:
+
+1. `git rev-list --parents -n 1 <new head>` shows exactly two parents, the recorded `head` first;
+2. `git merge-base --is-ancestor <second parent> origin/<Base branch>` succeeds;
+3. `git merge-tree --write-tree <recorded head> <second parent>` exits 0 and prints the same tree as `git rev-parse <new head>^{tree}`.
+
+Parents alone prove nothing: a merge commit can carry extra edits or a hand-resolved conflict. When any of the three fails or cannot be run, keep the recorded `head`, leave the local branch alone, and take the "head or base is not the recorded one" row.
+
+**Never leave a merge request pending on GitHub.** On a Base branch with a merge queue, `gh pr merge` does not merge: it queues the PR or turns on GitHub's auto-merge, and GitHub could then merge after the user took the PR over. So with `merge: auto`, read the queue state in step 2 and again in the confirmation right before the merge command:
+
+```
+gh api graphql -F owner='{owner}' -F name='{repo}' -F pr=<pr> -f query='query($owner:String!,$name:String!,$pr:Int!){repository(owner:$owner,name:$name){pullRequest(number:$pr){state isMergeQueueEnabled isInMergeQueue autoMergeRequest{enabledAt}}}}'
+```
+
+When `isMergeQueueEnabled` is true, do not run `gh pr merge`: it is a finding of the table's last row, saying that the Base branch uses a merge queue and the user has to merge this PR. When the read fails, do not merge: it is a failed `gh` call. Without a queue, `gh pr merge` merges at once or fails, so nothing stays pending.
+
+**Failed calls.** A `gh` or network call that fails is tried again at the next poll. A failed call or a missing page is never an empty result. If it still fails after 10 minutes, it is a finding, `route: user`, with the error verbatim. One exception: a call that only collects the failing output of a check already known to have failed never changes the route; after the 10 minutes, write the failed-check finding with that call's error in place of the output. A lost response is not proof of failure: before repeating a command that changes GitHub (re-run, update, merge), read the state it would change.
+
+With `merge: user`, only the checks, a closed PR, and the head and base rows apply. The PR is not updated from the base and not merged, and its review state is the user's concern.
+
+### Problems
+
+| Problem | What you do |
+|---|---|
+| A named check fails or is cancelled, on the run's first attempt | Re-run the failed jobs once (`gh run rerun <run id> --failed`, the run from the check's link) and add a History line. GitHub's attempt number shows a replacement that this was done |
+| It fails again, or it is not a GitHub Actions run | Finding, `route: architect`, with the check's details (below) |
+| The re-run is refused, or a named check is skipped | Finding, `route: user` |
+| The same check fails for the same reason after that finding was resolved | Finding, `route: user`, naming the earlier one |
+| `gh pr update-branch` or the merge reports a conflict | Finding, `route: architect`, with the conflicting files (`git merge-tree --write-tree --name-only origin/<Base branch> HEAD`) |
+| A named check has not appeared after 10 minutes, or has not finished after 60 | Finding, `route: user`. The clock restarts with a replacement coordinator |
+| The PR's head or base is not the recorded one | Finding, `route: user`, with both values |
+| The PR has changes requested, needs a review, was closed, the Base branch uses a merge queue, or GitHub refuses the merge for another reason | Finding, `route: user`, with GitHub's message verbatim |
+
+Every problem, timeouts and failing `gh` calls included, is written to `## Findings` in the `state-machine` format with `source: coordinator`, `severity: blocker` and `status: open`, the PR URL as `where`, and the facts and messages verbatim. Only the first-attempt re-run writes no finding.
+
+A failed-check finding's `detail` always holds the check name, its provider (the app, or the status's creator), its state, its link (or "no link") and the `head`, so it can be compared later. Then, by kind:
+
+- GitHub Actions: the run ID and attempt, and the failing output verbatim (`gh run view <run id> --log-failed`).
+- External check: no run ID and no attempt. The diagnostic text is what GitHub holds for that failed entry, verbatim, already in the check reading: the title, summary and text of a check run's `output`, or the `description` of a commit status. Never take the text of another provider's entry with the same name. When it is empty, write "The provider gave no diagnostic text; see the link." Do not open the provider's page.
+
+**Same failure again:** before writing a failed-check finding, read the earlier `source: coordinator` findings that are no longer open. It is a repeat when the check name and the provider are the same and the failing tests or the error message are the same, ignoring run IDs, commits, timestamps, durations and line numbers. For an external check, compare the diagnostic text. When either finding has no diagnostic text or output, the name and provider alone decide, so it is a repeat. A repeat is `route: user` and names the earlier finding. The same check failing for a different reason is a new finding, `route: architect`. When you cannot tell, treat it as a repeat.
+
+### After a finding
+
+- **`route: architect`:** write the finding first, then set `stage: review`. The loop plans, builds, tests, gates and reviews the fix, and the Integrator returns the feature to `stage: merge`.
+- **`route: user`:** the ticket stays at `stage: merge`, parked. End the finding's `detail` with the two choices, "Try again" and "Leave the PR to me". The user can also send it to the Architect: set `route: architect`, then `stage: review`.
+- **"Try again":** set the finding `resolved (answered, no change)` and run the step again from the start.
+- **"Leave the PR to me"** is a takeover, in three writes, in this order:
+  1. In one edit of `status.md`, set the line to `merge: user` (it may already be) and append the History line `- <date> coordinator: user took over PR #<number> at <head> (F<n>)`.
+  2. Set F<n> `accepted by user`.
+  3. Read the PR's state with the queue query above, set `stage: done`, and report what the read showed: the PR waits for the user, or it was already `MERGED` (a merge whose response was lost), or GitHub itself holds a queue entry or auto-merge request for it and may still merge it. You never made such a request, so leave it alone and tell the user. If the read still fails after 10 minutes, set `stage: done` and say that the PR's state could not be confirmed.
+
+The takeover merges nothing. The order matters: an interruption must never leave `merge: auto` on a PR the user kept. A takeover is **recorded and not finished** when `stage` is `merge`, the line is `merge: user`, and a takeover line names its PR number and its `head`. Then do write 2 if F<n> is still open, and write 3: no prompt, no waiting for checks, no re-run. The History line is what tells a takeover from an ordinary "Ship only", which also has `merge: user` but still waits for its checks. A takeover line with another `head` is from before a later fix and is ignored.
 
 ## Loop Mode
 
@@ -92,7 +194,7 @@ Bare `/coordinator`, on a branch with no unfinished feature, runs every ready ti
 
 Within each, P0 first, then the lowest ID. Dependencies are merged as "Merged dependency" in `backlog-protocol` defines it. No other ticket starts until the one at `stage: merge` is `done` or parked.
 
-A ticket is **parked** when its feature's `status.md` has `stop` other than `none`, or `notes.md` has an open finding with `route: user`. This is read from the files, so a replacement coordinator sees the same parked set.
+A ticket is **parked** when its feature's `status.md` has `stop` other than `none`, or `notes.md` has an open finding with `route: user`. A ticket with a takeover that is recorded and not finished does not count as parked, so it is selected as a waiting merge. This is read from the files, so a replacement coordinator sees the same parked set.
 
 **Running it.**
 
@@ -109,7 +211,7 @@ orca worktree set --worktree current --comment "<ID> parked: <stop type>" --unre
 **When nothing is runnable.** In both cases below, first list, in its own message, each waiting ticket with the dependency it waits on and that PR's URL or the reason it counts as not merged.
 
 - If tickets are parked, present every open stop, one at a time, each labeled with its ticket ID and shown verbatim. Before you show a `route: user` finding, append the History line `- <date> coordinator: asked user F<n>` to its feature's `status.md` (parking alone does not write it, because nothing was shown). For each answer, `git checkout` that ticket's branch (skip the checkout when the branch does not exist yet, and start the Architect with the `Resume` instruction and that feature's header) and take loop row 1 or 2 for it as usual (a fresh role with the `Resume` instruction). Then clear the notification, and continue the loop: the answer may have made other tickets runnable.
-- If nothing is parked, report the PRs opened in this run (the URLs in `## History` of each feature) and run the ledger from the repository root: `node "<state-machine skill folder>/scripts/ledger.mjs"`. Then finish.
+- If nothing is parked, report the PRs opened in this run (the URLs in `## History` of each feature), saying for each whether it was merged or waits for the user, and run the ledger from the repository root: `node "<state-machine skill folder>/scripts/ledger.mjs"`. Then finish.
 
 ## Fixed Instructions
 
