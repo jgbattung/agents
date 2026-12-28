@@ -71,7 +71,7 @@ escaped-from: {feature-slug}
 | `size` | No | Effort estimate: `S` (single session), `M` (one to a few sessions), `L` (multi-phase). Omit if not yet sized. |
 | `created` | Yes | ISO date (YYYY-MM-DD) |
 | `spec` | No | Path of the epic spec under `.gsd/specs/` the ticket belongs to. |
-| `depends` | No | List of ticket IDs that must ship (or be merged) before this one. |
+| `depends` | No | List of ticket IDs that must be merged into the Base branch before this one starts. |
 | `branch` | No | The ticket's feature branch, written by the Architect when it plans the ticket (Ticket Planning Mode), never by `/spec`. Archiving keeps it. |
 | `risk-tier` | No | `1` (copy, config, docs, isolated UI), `2` (feature logic), `3` (database migrations, auth, money math, infrastructure). |
 | `escaped-from` | No | Slug of a shipped feature a bug escaped from. |
@@ -109,7 +109,7 @@ draft → ready → in-progress → done
 |---|---|---|
 | `draft` → `ready` | `/spec` | Item is fully specified with AC, ready for development |
 | `ready` → `in-progress` | Architect Agent | Architect plans the ticket in Ticket Planning Mode |
-| `in-progress` → `done` | Integrator Agent | PR is created/merged, work is complete |
+| `in-progress` → `done` | Integrator Agent | The PR is open. The merge is tracked by the feature's `stage`, not by this status |
 
 - Status changes are made by editing the YAML frontmatter `status` field in place.
 - When transitioning to `done`, also move the file from `backlog/` to `backlog/archive/`.
@@ -154,13 +154,17 @@ Used by the Integrator, only when the project's Backlog workflow option is `on`,
 
 ## 9. Ticket Intake
 
-Used by the coordinator and by the Architect in Ticket Planning Mode, only when the project's Backlog workflow option is `on`. The coordinator reads only the frontmatter fields: `spec:` and `branch:` for the spec check and feature resolution, and the selection fields for `next`. The Architect reads the whole ticket.
+Used by the coordinator and by the Architect in Ticket Planning Mode, only when the project's Backlog workflow option is `on`. The coordinator reads only the frontmatter fields: `spec:` and `branch:` for the spec check and feature resolution, the selection fields for `next`, and `depends:` and `status:` of the ticket and its dependencies, plus the `Replaced by` line in the Notes of an archived dependency. The Architect reads the whole ticket.
 
 - **Backlog ID:** read `backlog/{ID}-*.md` for the title, description, acceptance criteria, `spec`, `depends` and `risk-tier`.
 - **Spec required:** the item must have `spec:`. If it does not, tell the user to run `/spec {ID}` and stop.
-- **Next:** when asked for `next`, scan `backlog/*.md` (excluding ROADMAP files), keep items with `status: ready` and `spec:`, and pick the highest `priority` (P0 first), breaking ties by the lowest ID number. If nothing qualifies, say so and stop.
+- **Next:** when asked for `next`, scan `backlog/*.md` (excluding ROADMAP files), keep items with `status: ready` and `spec:` whose dependencies are all merged, and pick the highest `priority` (P0 first), breaking ties by the lowest ID number. If nothing qualifies, list each `ready` ticket with the dependency it waits on and the PR URL or the reason, and stop.
 - **Planning:** the Architect writes `branch: <the branch the ticket is planned on>` in the ticket's frontmatter as soon as the branch exists, whether it was created or reused, with `status: ready`. When planning finishes it sets `status` to `in-progress`, runs the Notion sync per Section 7, and records the ID in the spec's **Backlog ID** field. When a planning stop is raised before the branch exists, the Architect writes `branch:` before the stop and leaves `status: ready`, so the coordinator can find the stop from the ticket.
-- **Dependency branch:** for each ID in `depends:`, read `backlog/{ID}-*.md`, else `backlog/archive/{ID}-*.md`, and take its `branch:`.
+- **Merged dependency:** a ticket is runnable only when every ticket in `depends:` is merged. `status: done` never proves a merge, because items are archived when the PR opens. For each ID, read `backlog/{ID}-*.md`, else `backlog/archive/{ID}-*.md`, and take the first that matches:
+  1. Archived with a `Replaced by <IDs>` line in Notes: merged only when every replacement is merged by this same rule.
+  2. It has `branch:`: run `gh pr view <branch> --json state,baseRefName,url`. Merged only when `state` is `MERGED` and `baseRefName` is the Base branch.
+  3. Archived, `status: done`, with neither `spec:` nor `branch:`: a legacy completion, merged.
+  4. Anything else is not merged. Give the reason as one of: no item, no `branch:`, no PR, lookup failed (with the error), or the PR's state and URL (with its base when that is not the Base branch).
 
 ## 10. Converting a Legacy Item
 
