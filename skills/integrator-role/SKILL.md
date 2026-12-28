@@ -33,7 +33,7 @@ Check the interrupted hand-off first. With Auto-merge on, when `status.md` has a
 
 Otherwise run `gh pr view <branch> --json url,state,headRefOid`. When the state is `MERGED` and `headRefOid` equals `git rev-parse HEAD`, the feature shipped (the user merged it after an interrupted run): skip readiness, gates, the draft, the tier-3 stop, push, and PR creation. Run Run 2 step 6 (backlog) with that PR as the existing PR, then step 7 with its URL. A merged PR whose head is not `HEAD` does not count (unshipped commits follow it): continue as normal. This only reads the PR; it never merges.
 
-No gates run on either of these two paths, so their `## History` line repeats what the Tests block in `pr.md` says about the full suite, when `pr.md` has one.
+No gates run on either of these two paths, so their `## History` line repeats the outcome of the gate record (step 2) for that commit. With no gate record it makes no statement about the full suite.
 
 ### 1. Readiness
 
@@ -52,6 +52,14 @@ Note the checked commit (`git rev-parse HEAD`). Then load the `gates` skill and 
 
 With Auto-merge on, that means without `--test`. Every `## History` line written after such gates (on a failure, at the `ship-approval` stop, and at the end of a shipping run) says `full suite left to PR CI (<check names>)`. For the lines Run 2 writes, follow the History statement rule there.
 
+**Gate record.** When the gates pass, for every ship tier and whatever the Auto-merge option says, append at once, before the draft, one `## History` line of its own, in addition to the line that ends the run: `- <date> integrator: gates passed at <checked commit, full ID>: <outcome>`. The outcome is what this run did, taken from the command it ran and the option it read for that command, with exactly one of:
+
+- `full suite left to PR CI (<check names>)`: Auto-merge was on, so `--test` was omitted (also when the `test` entry is `none`);
+- `full suite passed locally in the gates`: `--test` was passed and the script printed `Gates: PASSED`;
+- `no test command when the gates ran`: Auto-merge was off and `--test` was omitted because the `test` entry was `none`.
+
+The gate record for a commit is the latest such line that names it. Everything later that says where the full suite ran reads it, in the same run or a fresh one, and never infers it from a missing statement, the current `test` entry, the current option, or `pr.md`. Failed gates write no gate record.
+
 - **Failed:** the findings are already in `notes.md`. Set `stage: review`, `stop: none`, append your `## History` line, and end your run listing the failed checks. Do not draft the PR.
 - **Passed:** keep the list of warnings for the PR description.
 
@@ -67,7 +75,7 @@ Write the draft to `.gsd/<slug>/pr.md`: the title on the first line, a blank lin
 - **Sensitive Files Changed:** each `protected-file` warning from the gates, unless the plan explicitly called for that file.
 - **Manual checks:** the manual checks listed in `## Not Tested` of `notes.md`.
 - **Tests:** a block between the lines `<!-- tests:start -->` and `<!-- tests:end -->`, in the template's testing section when there is one. Write it when this run's gates ran with Auto-merge on, or when the branch already has an open PR whose body has the block (`gh pr view <branch> --json state,body`). Otherwise write the description with no block. The Tests block check (Run 2 step 1) can also write it after the draft. While there is a block, it is the only place in the draft that states test results. It names the checked commit and says:
-  - Where the full suite runs. Gates run with Auto-merge on: the full test suite is left to PR CI, naming the checks. Gates run with `--test`: the full suite passed locally in the gates. Neither (`test: none`, option off): the project has no test command.
+  - Where the full suite runs, taken from the gate record (step 2). `full suite left to PR CI`: the full test suite is left to PR CI, naming the checks. `full suite passed locally in the gates`: the full suite passed locally in the gates. `no test command when the gates ran`: the project had no test command when the gates ran, so they ran no tests.
   - What QA ran, from QA's last `## History` line: related tests only, new tests only, or the full suite under the fallback, each with the counts and commit of that line; `QA ran no tests` for `local tests: none`; `QA did not run` when there is no QA line; and, for a line without a statement (written while Auto-merge was off), that the local scope was not recorded. Never turn one of these into another.
   - When the open PR's body has no block yet: that this entry replaces any earlier test result in the description.
 - **Deviations:** anything in `## Deviations` a reviewer should know.
@@ -117,15 +125,17 @@ If the answer asks for changes to the draft, edit `pr.md`, apply the Tests block
 
 For tier 3, any change to the branch after approval, including a fix for failed CI or a resolved conflict, needs a new `ship-approval`. The one exception is the coordinator's clean base update at `stage: merge`, which never returns here.
 
-**History statement.** When `pr.md` has the Tests block, every `## History` line Run 2 writes (a new `ship-approval` stop, a failure in steps 2 to 5, and step 7) states where the full suite ran for the checked commit, with one of: `full suite left to PR CI (<check names>)`, `full suite passed locally in the gates`, or that the project has no test command. This holds for tiers 1 to 3 and in a fresh Run 2, whatever the Auto-merge option says now. Take it from the gate record of the Tests block check (step 1), after that check, so it agrees with the checked block; never from the current option or from an unchecked draft. `full suite left to PR CI` is only for gates that ran with Auto-merge on, because it triggers the return to Run 1 if the option is turned off. When the check found that no block is needed and `pr.md` has none, the line makes no such statement.
+**History statement.** When `pr.md` has the Tests block, every `## History` line Run 2 writes (a new `ship-approval` stop, a failure in steps 2 to 5, and step 7) states where the full suite ran for the checked commit, with one of: `full suite left to PR CI (<check names>)`, `full suite passed locally in the gates`, or `no test command when the gates ran`. This holds for tiers 1 to 3 and in a fresh Run 2, whatever the Auto-merge option says now. Take it from the gate record, after the Tests block check (step 1), so it agrees with the checked block; never from the current option or from an unchecked draft. `full suite left to PR CI` is only for gates that ran with Auto-merge on, because it triggers the return to Run 1 if the option is turned off. When the check found that no block is needed and `pr.md` has none, the line makes no such statement.
 
 1. **Re-check.** Confirm `git status --porcelain` is still clean outside `.gsd/` and that `HEAD` is the checked commit. If new commits exist, go back to Run 1.
 
-   Also go back to Run 1 when all three of these hold: the gates for the checked commit ran with Auto-merge on (in a fresh Run 2, the latest Run 1 History line for that commit carries the statement); a fresh read shows Auto-merge is no longer on; and the `test` entry of `## Commands` is not `none`. Run 1 then runs the gates in full and corrects the draft, and for tier 3 that means a new `ship-approval`. A missing `--test` alone is never the reason, because a project with `test: none` never passes it.
+   Also go back to Run 1 when all three of these hold: the gate record for the checked commit says `full suite left to PR CI`; a fresh read shows Auto-merge is no longer on; and the `test` entry of `## Commands` is not `none`. Run 1 then runs the gates in full and corrects the draft, and for tier 3 that means a new `ship-approval`. A missing `--test` alone is never the reason, because a project with `test: none` never passes it.
+
+   Also go back to Run 1 when there is no gate record for the checked commit (a stop written before this rule existed). Run 1 then writes one, so this cannot repeat.
 
    **Tests block check.** The user may edit `pr.md`, so its Tests block is output to check, never the record of what ran. Apply this check after the checks above that return to Run 1.
-   - The records are the gates for the checked commit and QA's last `## History` line, never the draft, the answer, or the current option. The gates are those this run ran. A fresh Run 2 reads the latest `## History` line of this role for that commit: with `full suite left to PR CI (<check names>)` they ran with Auto-merge on, and the names come from that line; without it they ran with Auto-merge off, so the full suite passed locally in the gates, or the project has no test command when the `test` entry is `none`.
-   - `pr.md` must have the block when any of these holds: those gates ran with Auto-merge on; a fresh read shows Auto-merge is on; or the branch has an open PR whose body has the block. When none holds and `pr.md` has no block, there is nothing to check and the draft is published as it is.
+   - The records are the gate record for the checked commit and QA's last `## History` line, never the draft, the answer, or the current option. The check names come from the gate record.
+   - `pr.md` must have the block when any of these holds: the gate record says `full suite left to PR CI`; a fresh read shows Auto-merge is on; or the branch has an open PR whose body has the block. When none holds and `pr.md` has no block, there is nothing to check and the draft is published as it is.
    - A required block, or any block present, is right when it has both markers and states what Run 1 step 3 defines, as the records give it: the checked commit, where the full suite ran, and QA's scope with its counts and commit. Other wording with the same facts is right. No text outside the block states where the tests ran or their result; instructions on how to test, manual checks, and the Verification section are not such text.
    - When it is right, change nothing. When the block is missing, incomplete, or wrong, write it again from the records, and move or remove a test result stated outside it. Leave the title and all other text as they are, so the user's other edits survive.
    - Do not go back to Run 1 and do not run the gates again for this: their result for this commit is valid, and with the option turned on since, gates run now would omit `--test` and lose a full local result.
