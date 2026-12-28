@@ -359,7 +359,7 @@ On its third self review of a feature, the Reviewer hands every still-open block
 
 ## Ledger
 
-`skills/state-machine/scripts/ledger.mjs` turns a project's `.gsd/` histories into numbers: per feature, the review rounds, stops by type, findings by source, severity and `catchable-by` (the cheapest check that would have caught each Reviewer finding), and bugs that escaped from it (backlog items with `escaped-from:`). Run it from the project root:
+`skills/state-machine/scripts/ledger.mjs` turns a project's `.gsd/` histories into numbers: per feature, the review rounds, stops by type, findings by source, severity and `catchable-by` (the cheapest check that would have caught each Reviewer finding), findings sent to the user, and bugs that escaped from it (backlog items with `escaped-from:`). A finding counts as sent to the user once per feature when it has `route: user`, was `accepted by user`, or was shown by the coordinator (its `asked user F<n>` History line), even if it was rerouted later. Run it from the project root:
 
 ```bash
 node skills/state-machine/scripts/ledger.mjs [--gsd .gsd] [--backlog backlog] [--json]
