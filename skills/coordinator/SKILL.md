@@ -69,7 +69,7 @@ Repeat until a row tells you to wait or to finish. After each role ends, re-read
 | 7 | `stage: qa` | QA Engineer |
 | 8 | `stage: gates` | Run the gates yourself, as the `gates` skill describes, with `--notes`. If they pass, set `stage: review`. If they fail, the findings are now in `notes.md`: leave `stage` as it is. Add a `## History` line either way |
 | 9 | `stage: review` | Reviewer, self mode |
-| 10 | `stage: ship` | Integrator. For risk tier 1 or 2 it opens the PR in one run. For tier 3, run 1 ends on a `ship-approval` stop (row 1), and after the user approves, run 2 ships |
+| 10 | `stage: ship` | Integrator. For risk tier 1 or 2 it opens the PR in one run. For tier 3, and with Auto-merge on for a tier 1 or 2 feature with manual steps before the merge, run 1 ends on a `ship-approval` stop (row 1), and after the user approves, run 2 ships |
 | 10b | `stage: merge` | Run The Merge Step |
 | 11 | `stage: done` | Report the PR URL from `## History`, say whether the PR was merged or waits for the user, and finish |
 
@@ -358,7 +358,7 @@ orca terminal wait --terminal <handle> --for tui-idle --timeout-ms 540000 --json
 orca worktree set --worktree current --comment "<stop type> stop" --unread --json
 ```
 
-When the stop is `ship-approval` (risk tier 3 only), also open `.gsd/<slug>/explainer.html` in the default browser (`Start-Process .gsd/<slug>/explainer.html` on Windows, `open .gsd/<slug>/explainer.html` on macOS), and open the PR draft as a tab in this workspace, so the user can read it rendered:
+When the stop is `ship-approval` (risk tier 3, or manual steps before the merge with Auto-merge on), also open `.gsd/<slug>/explainer.html` in the default browser (`Start-Process .gsd/<slug>/explainer.html` on Windows, `open .gsd/<slug>/explainer.html` on macOS), and open the PR draft as a tab in this workspace, so the user can read it rendered:
 
 ```
 orca file open .gsd/<slug>/pr.md --json

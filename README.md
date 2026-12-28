@@ -24,7 +24,7 @@ The repository can live at any path. It is installed into the tools that use it 
 | **Builder** | run by the coordinator | Implements the plan's tasks, one atomic commit each. Builds only what was planned. | Source code |
 | **QA Engineer** | run by the coordinator | Writes the failing tests before the Builder builds (test-first), then after the build confirms they pass and verifies the running app (Verify). Never edits source. | Tests, and evidence under `.gsd/` |
 | **Reviewer** | run by the coordinator, or `/reviewer` | Reviews a spec and each ticket's plan before the build (Plan Mode), the finished branch against its spec, and another developer's PR against its ticket. In its review of the finished branch it judges each captured mockup pair for structural match. On an epic spec, Plan Mode flags any decision deferred to a later role and, with Visual alignment on, a non-small UI surface missing its Visual decisions entry or mockup, and a small-addition exception that does not meet the definition. | Review files only |
-| **Integrator** | run by the coordinator | Runs the gates and drafts the PR. For risk tier 1 or 2 it pushes and opens the PR in the same run; for tier 3 it writes an explainer page and waits for your approval first. With Auto-merge on, it then hands the PR to the coordinator's merge step. It never merges. | The PR draft and explainer only |
+| **Integrator** | run by the coordinator | Runs the gates and drafts the PR. For risk tier 1 or 2 it pushes and opens the PR in the same run; for tier 3, and with Auto-merge on for tier 1 or 2 work with manual steps before the merge, it writes an explainer page and waits for your approval first. With Auto-merge on, it then hands the PR to the coordinator's merge step. It never merges. | The PR draft and explainer only |
 
 `/builder`, `/qa`, and `/integrator` also exist for running a single role by hand.
 
@@ -59,7 +59,7 @@ Per ticket, the stages run in this order: `plan-review`, `test-first`, `build`, 
 |---|---|---|
 | **1. Spec approval** | Once per feature, before any ticket is written | The objectives, the acceptance criteria and how each is proved, the boundaries (Always, Ask, Never), the decisions made for later roles, the tickets with their risk tier and dependencies, and the **Protected Behaviors** of each ticket (the test budget) |
 | **2. Exceptions** | Only when something leaves what you approved | An Ask boundary, a build deviation or blocker, a fix that changes an acceptance criterion or an existing protected behavior, a listed behavior that cannot be tested, a finding still open after the third review, a finding that came back after its fix, a problem at the merge step that no fix from the Architect can settle |
-| **3. Ship approval** | Before anything is pushed, for risk tier 3 only | The PR title and description, the commits going out, any manual steps needed before the merge, and the `explainer.html` page. With Auto-merge off you merge the PR yourself. With Auto-merge on you choose "Ship and merge" (the coordinator merges it after the named checks pass) or "Ship only" (you merge it). Tiers 1 and 2 open the PR without a stop |
+| **3. Ship approval** | Before anything is pushed, for risk tier 3, and with Auto-merge on for tier 1 or 2 work with manual steps before the merge | The PR title and description, the commits going out, any manual steps needed before the merge, and the `explainer.html` page. With Auto-merge off you merge the PR yourself. With Auto-merge on you choose "Ship and merge" (the coordinator merges it after the named checks pass) or "Ship only" (you merge it). Otherwise tiers 1 and 2 open the PR without a stop |
 
 Roles do not stop to report progress or to re-confirm approved work.
 
@@ -283,7 +283,7 @@ With Auto-merge off, an unattended run stops at the first unmerged dependency: m
    ```
    /coordinator
    ```
-5. Answer the stops as they come. For a risk tier 3 ticket the last one is the PR draft; for tiers 1 and 2 the PR opens by itself. With Auto-merge off, you merge each PR; with it on, the coordinator merges them, except those you chose "Ship only" for.
+5. Answer the stops as they come. For a risk tier 3 ticket, and with Auto-merge on for a tier 1 or 2 ticket with manual steps before the merge, the last one is the PR draft; otherwise the PR opens by itself. With Auto-merge off, you merge each PR; with it on, the coordinator merges them, except those you chose "Ship only" for and those kept for you because of their manual steps.
 
 To review someone else's PR, check out their branch and run `/reviewer <PR number> <acceptance criteria>`.
 
