@@ -34,8 +34,8 @@ If you cannot tell which applies, ask before doing anything.
 
 ### S2: Review
 
-1. Extract the branch's own changes with three dots, excluding generated files:
-   `git diff <base-branch>...HEAD -- . ':(exclude)package-lock.json' ':(exclude)yarn.lock' ':(exclude)pnpm-lock.yaml' ':(exclude)dist/*' ':(exclude)build/*'`
+1. Extract the branch's own changes with three dots against the base ref, as `state-machine` Section 3 defines it, excluding generated files:
+   `git diff <base-ref>...HEAD -- . ':(exclude)package-lock.json' ':(exclude)yarn.lock' ':(exclude)pnpm-lock.yaml' ':(exclude)dist/*' ':(exclude)build/*'`
 2. Follow the `review` skill against that diff. The spec's Acceptance Criteria are the intent to validate against, so do not ask the clarifying questions in its Step 2.
 3. Also check:
    - **Completeness:** does the diff satisfy every Acceptance Criterion?
