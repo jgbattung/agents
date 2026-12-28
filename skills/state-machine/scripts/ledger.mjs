@@ -6,8 +6,8 @@
 //
 // Per feature folder (a folder under .gsd/ holding a status.md; specs,
 // peer-reviews and archive are skipped) it reports: review rounds, stops by
-// type, findings by source, severity and catchable-by, and escaped bugs from
-// the backlog. Exit code: 0 on success, 2 on a usage error.
+// type, findings by source, severity and catchable-by, findings sent to the
+// user, and escaped bugs from the backlog. Exit code: 0 on success, 2 on a usage error.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -64,16 +64,20 @@ export function countStops(history) {
   return stops;
 }
 
+/** The `### F<n>` blocks in `## Findings` of a notes.md, without the `### `. */
+function findingBlocks(notesText) {
+  const section = notesText.match(/^## Findings\s*$([\s\S]*?)(?=^## |(?![\s\S]))/m);
+  if (!section) return [];
+  return section[1].split(/^### /m).slice(1).filter((block) => /^F\d+\b/.test(block));
+}
+
 /** Counts of the findings in `## Findings` of a notes.md, by source, severity and catchable-by. */
 export function countFindings(notesText) {
-  const section = notesText.match(/^## Findings\s*$([\s\S]*?)(?=^## |(?![\s\S]))/m);
   const counts = { total: 0, bySource: {}, bySeverity: {}, byCatchableBy: {} };
-  if (!section) return counts;
   const bump = (group, key) => {
     counts[group][key] = (counts[group][key] ?? 0) + 1;
   };
-  for (const block of section[1].split(/^### /m).slice(1)) {
-    if (!/^F\d+\b/.test(block)) continue;
+  for (const block of findingBlocks(notesText)) {
     counts.total += 1;
     const field = (name) => block.match(new RegExp(`^-\\s*${name}:\\s*(\\S+)`, 'im'))?.[1].toLowerCase();
     if (field('source')) bump('bySource', field('source'));
@@ -81,6 +85,20 @@ export function countFindings(notesText) {
     if (field('catchable-by')) bump('byCatchableBy', field('catchable-by'));
   }
   return counts;
+}
+
+/** How many distinct findings reached the user: by route, by accepted status, or by a coordinator asked-user line. */
+export function countSentToUser(notesText, history) {
+  const sent = new Set();
+  for (const block of findingBlocks(notesText)) {
+    const line = (name) => block.match(new RegExp(`^-\\s*${name}:[ \\t]*(.*)$`, 'im'))?.[1].trim().toLowerCase() ?? '';
+    if (line('route') === 'user' || line('status').startsWith('accepted by user')) sent.add(block.match(/^F(\d+)/)[1]);
+  }
+  for (const { role, text } of history) {
+    if (role !== 'coordinator') continue;
+    for (const [, n] of text.matchAll(/\basked user F(\d+)\b/g)) sent.add(n);
+  }
+  return sent.size;
 }
 
 /** Slugs named by `escaped-from:` in the active and archived backlog items, with how many items name each. */
@@ -114,11 +132,13 @@ export function buildLedger({ gsdDir, backlogDir }) {
       if (!fs.existsSync(statusPath)) continue;
       const notesPath = path.join(gsdDir, entry.name, 'notes.md');
       const history = parseHistory(fs.readFileSync(statusPath, 'utf8'));
+      const notes = fs.existsSync(notesPath) ? fs.readFileSync(notesPath, 'utf8') : '';
       features.push({
         feature: entry.name,
         reviewRounds: countReviewRounds(history),
         stops: countStops(history),
-        findings: countFindings(fs.existsSync(notesPath) ? fs.readFileSync(notesPath, 'utf8') : ''),
+        findings: countFindings(notes),
+        sentToUser: countSentToUser(notes, history),
         escapedBugs: escaped[entry.name] ?? 0,
       });
     }
@@ -128,6 +148,7 @@ export function buildLedger({ gsdDir, backlogDir }) {
     reviewRounds: 0,
     stops: {},
     findings: { total: 0, bySource: {}, bySeverity: {}, byCatchableBy: {} },
+    sentToUser: 0,
     escapedBugs: 0,
   };
   for (const f of features) {
@@ -135,6 +156,7 @@ export function buildLedger({ gsdDir, backlogDir }) {
     addInto(totals.stops, f.stops);
     totals.findings.total += f.findings.total;
     for (const group of ['bySource', 'bySeverity', 'byCatchableBy']) addInto(totals.findings[group], f.findings[group]);
+    totals.sentToUser += f.sentToUser;
     totals.escapedBugs += f.escapedBugs;
   }
   return { features, totals };
@@ -152,6 +174,7 @@ function block(title, d) {
     `  stops: ${pairs(d.stops)}`,
     `  findings: ${d.findings.total} (by source: ${pairs(d.findings.bySource)}; by severity: ${pairs(d.findings.bySeverity)})`,
     `  catchable-by: ${pairs(d.findings.byCatchableBy)}`,
+    `  sent to user: ${d.sentToUser}`,
     `  escaped bugs: ${d.escapedBugs}`,
   ].join('\n');
 }
