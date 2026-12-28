@@ -24,7 +24,7 @@ The repository can live at any path. It is installed into the tools that use it 
 | **Builder** | run by the coordinator | Implements the plan's tasks, one atomic commit each. Builds only what was planned. | Source code |
 | **QA Engineer** | run by the coordinator | Writes the failing tests before the Builder builds (test-first), then after the build confirms they pass and verifies the running app (Verify). Never edits source. | Tests, and evidence under `.gsd/` |
 | **Reviewer** | run by the coordinator, or `/reviewer` | Reviews a spec and each ticket's plan before the build (Plan Mode), the finished branch against its spec, and another developer's PR against its ticket. In its review of the finished branch it judges each captured mockup pair for structural match. On an epic spec, Plan Mode flags any decision deferred to a later role and, with Visual alignment on, a non-small UI surface missing its Visual decisions entry or mockup, and a small-addition exception that does not meet the definition. | Review files only |
-| **Integrator** | run by the coordinator | Runs the gates and drafts the PR. For risk tier 1 or 2 it pushes and opens the PR in the same run; for tier 3, and with Auto-merge on for tier 1 or 2 work with manual steps before the merge, it writes an explainer page and waits for your approval first. With Auto-merge on, it then hands the PR to the coordinator's merge step. It never merges. | The PR draft and explainer only |
+| **Integrator** | run by the coordinator | Runs the gates and drafts the PR. For risk tier 1 or 2 it pushes and opens the PR in the same run; for tier 3, and with Auto-merge on for tier 1 or 2 work with manual steps before the merge, it writes an explainer page and waits for your approval first. With Auto-merge on, it also states in the PR where the tests ran, refreshes that entry when it pushes to an open PR, and then hands the PR to the coordinator's merge step. It never merges. | The PR draft and explainer only |
 
 `/builder`, `/qa`, and `/integrator` also exist for running a single role by hand.
 
@@ -51,7 +51,7 @@ With Auto-merge on only:  Integrator ──> Coordinator (merge: wait for the na
 
 `/spec` runs once per feature or epic. Each ticket then runs through `/coordinator <ticket ID>`, or bare `/coordinator` runs every ready ticket (see **The Loop**). A ticket or request without a spec gets "run `/spec`".
 
-Per ticket, the stages run in this order: `plan-review`, `test-first`, `build`, `qa`, `gates`, `review`, `ship`, `merge`, `done` (`merge` only with Auto-merge on). In **test-first**, QA writes tests through public interfaces and confirms each fails for the stated reason (an assertion on the missing behavior); the Builder then turns them green without editing them. After the build, QA confirms they pass, fills gaps, and runs **Verify**. `test-first` is skipped when the spec's Protected Behaviors read `None - this work changes no behavior`, and `qa` too unless the spec has a mockup AC (a `proof: runtime` criterion naming an approved mockup), in which case QA only runs Verify, unless it has test work (a ledger test or an open `route: qa` finding).
+Per ticket, the stages run in this order: `plan-review`, `test-first`, `build`, `qa`, `gates`, `review`, `ship`, `merge`, `done` (`merge` only with Auto-merge on). In **test-first**, QA writes tests through public interfaces and confirms each fails for the stated reason (an assertion on the missing behavior); the Builder then turns them green without editing them. After the build, QA confirms they pass, fills gaps, and runs **Verify**. `test-first` is skipped when the spec's Protected Behaviors read `None - this work changes no behavior`, and `qa` too unless the spec has a mockup AC (a `proof: runtime` criterion naming an approved mockup), in which case QA only runs Verify, unless it has test work (a ledger test or an open `route: qa` finding). With Auto-merge on, the local runs cover related tests only and the full suite runs in PR CI.
 
 ### The three gates
 
@@ -119,7 +119,7 @@ Git records what changed. These files record only what git cannot: what was appr
 | Skill | Description |
 |---|---|
 | `state-machine` | The `.gsd/` layout, the status and notes files, finding routes, and the stop protocol. Loaded by every role. |
-| `gates` | The mechanical checks as a script: test and lint commands, skip markers and debug leftovers on added lines, AI attribution in commits, protected files, branch freshness. Compares the branch with the freshly fetched base when there is an `origin`. |
+| `gates` | The mechanical checks as a script: test and lint commands, skip markers and debug leftovers on added lines, AI attribution in commits, protected files, branch freshness. With Auto-merge on the test command is skipped. Compares the branch with the freshly fetched base when there is an `origin`. |
 | `testing-standards` | What earns a test, what never does, how strong a test must be, and how tests are pruned and judged. |
 | `review` | The code quality review the Reviewer applies. Also usable on demand. |
 | `git-standards` | Commit message format and the no-AI-attribution rule. |
@@ -133,7 +133,7 @@ Git records what changed. These files record only what git cannot: what was appr
 |---|---|
 | **Visual alignment** | For UI work, `/spec` runs a `lavish` review round with a proposed mockup for each surface that is not a small addition, and records the approved mockups in `.gsd/specs/<spec-slug>/` and in the spec's Visual decisions. The Reviewer's Plan Mode checks the spec's Visual decisions and small-addition exceptions against the definition in `lavish/spec-questions.md`. |
 | **Backlog** | The `backlog/` folder, `roadmap-generator`, and the Notion mirror. `/spec` turns it on, because it writes tickets there. The coordinator accepts a ticket ID or `next`, and the Integrator closes the item when its PR opens. |
-| **Auto-merge** | The coordinator merges each PR after the named CI checks pass. Written `- Auto-merge: on (checks: <name>; <name>) \| off`, off by default. It needs a CI check that runs the full test suite on PRs into the Base branch. The full suite still also runs locally. |
+| **Auto-merge** | The coordinator merges each PR after the named CI checks pass. Written `- Auto-merge: on (checks: <name>; <name>) \| off`, off by default. It needs a CI check that runs the full test suite on PRs into the Base branch. The full suite is then left to those checks: QA runs only the related tests (the full test command when it cannot select them), and the gates run without the test command. |
 
 ### On demand
 

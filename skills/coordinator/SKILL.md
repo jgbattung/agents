@@ -32,7 +32,7 @@ You are a router, not an author. The user owns the decisions, the roles own the 
 
 Load the `state-machine` skill first. Find the active feature folder for the current branch.
 
-You decide from two sources and nothing else: `status.md`, and the `severity`, `route`, and `status` lines of the findings in `notes.md`. Do not read specs, plans, reviews, or code to form an opinion about the work. The one exception is `stage: merge`: there you also read GitHub, the Auto-merge option, the Base branch, and the full entries of earlier `source: coordinator` findings in the active feature's `notes.md` (whatever their status, and no other role's entries), only to tell a repeated failure from a new one.
+You decide from two sources and nothing else: `status.md`, and the `severity`, `route`, and `status` lines of the findings in `notes.md`. Do not read specs, plans, reviews, or code to form an opinion about the work. The one exception is `stage: merge`: there you also read GitHub, the Auto-merge option, the Base branch, and the full entries of earlier `source: coordinator` findings in the active feature's `notes.md` (whatever their status, and no other role's entries), only to tell a repeated failure from a new one. Apart from that, row 2 with Auto-merge on also reads the `proof` line of the finding the user fixed, only to know which test to run.
 
 ## Starting
 
@@ -57,7 +57,7 @@ Repeat until a row tells you to wait or to finish. After each role ends, re-read
 | 0 | The ID of an active ticket with `spec:` was given and the ticket has no feature folder (no `branch:`, or no folder for it) | Architect, Ticket Planning Mode (one-shot, no stop). It sets `stage: plan-review` |
 | 0b | `stage: merge`, and a takeover is recorded and not finished (see The Merge Step) | Finish the takeover as The Merge Step says, without showing anything or running a check |
 | 1 | `stop` is not `none` | Show `stop_detail` verbatim. Wait for the user. Pass the answer verbatim, in the `Resume` instruction, to a fresh instance of the role that raised the stop |
-| 2 | An open finding has `route: user` | Append the History line `- <date> coordinator: asked user F<n>`. Show that finding verbatim. Wait. Then record exactly what the user decided on its `status` line (`accepted by user`, or `resolved (<commit hash>)` when the user fixed it themselves and a re-run of the gates confirms it), or change its `route` to the one the user chose. Nothing else. For a `source: coordinator` finding, record the answer as The Merge Step says |
+| 2 | An open finding has `route: user` | Append the History line `- <date> coordinator: asked user F<n>`. Show that finding verbatim. Wait. Then record exactly what the user decided on its `status` line (`accepted by user`, or `resolved (<commit hash>)` when the user fixed it themselves and a re-run of the gates confirms it), or change its `route` to the one the user chose. Nothing else. With Auto-merge on, the gates run no tests, so a finding whose `proof` is a test, or the gates' `test` check, is confirmed by running that test (the full test command when it cannot be run alone); you may read that finding's `proof` line for this. For a `source: coordinator` finding, record the answer as The Merge Step says |
 | 2b | `stage: planning` | Architect, Ticket Planning Mode, to finish the plan |
 | 3 | An open blocker or important finding has `route: architect`, and no task in `status.md` is ticked | Architect, Ticket Planning Mode (plan revision) |
 | 3b | An open blocker or important finding has `route: architect`, and a task is ticked | Architect, Remediation Mode. It ends on a `remediation-approval` stop (row 1) only when the fix leaves the approved spec |
@@ -67,7 +67,7 @@ Repeat until a row tells you to wait or to finish. After each role ends, re-read
 | 5c | `stage: test-first` | QA Engineer. It writes the failing tests and sets `stage: build` |
 | 6 | `stage: build` | Builder, instruction "build" |
 | 7 | `stage: qa` | QA Engineer |
-| 8 | `stage: gates` | Run the gates yourself, as the `gates` skill describes, with `--notes`. If they pass, set `stage: review`. If they fail, the findings are now in `notes.md`: leave `stage` as it is. Add a `## History` line either way |
+| 8 | `stage: gates` | Run the gates yourself, as the `gates` skill describes, with `--notes`. If they pass, set `stage: review`. If they fail, the findings are now in `notes.md`: leave `stage` as it is. Add a `## History` line either way. With Auto-merge on, the line also carries the statement the `gates` skill gives: the full suite is left to PR CI |
 | 9 | `stage: review` | Reviewer, self mode |
 | 10 | `stage: ship` | Integrator. For risk tier 1 or 2 it opens the PR in one run. For tier 3, and with Auto-merge on for a tier 1 or 2 feature with manual steps before the merge, run 1 ends on a `ship-approval` stop (row 1), and after the user approves, run 2 ships |
 | 10b | `stage: merge` | Run The Merge Step |
