@@ -8,7 +8,7 @@ The workflow is built on three rules:
 
 1. **Every role works in its own session.** No single context holds the whole feature.
 2. **Roles hand off through files, never through a summary.** The files in `.gsd/` are the shared source of truth.
-3. **You own the decisions.** You approve the spec, you rule on exceptions, and you merge every PR: nothing ships to `main` without you.
+3. **You own the decisions.** You approve the spec, you rule on exceptions, and you merge every PR, unless the project turns on Auto-merge, where the coordinator merges a PR after the named CI checks pass.
 
 The repository can live at any path. It is installed into the tools that use it by a script (see **Setup**).
 
@@ -20,11 +20,11 @@ The repository can live at any path. It is installed into the tools that use it 
 |---|---|---|---|
 | **Spec** | `/spec` | Interviews you in rounds, researches the codebase, and writes one epic spec and a breakdown into tickets. A fresh-context Reviewer reviews it before you approve it once. Starts all new work, and sets the project up the first time. | `.gsd/` and `backlog/` |
 | **Architect** | `/architect` | Plans each ticket from the approved spec, with no questions to you (Ticket Planning Mode). Also plans fixes that change the spec, and investigates failed builds. | `.gsd/` only |
-| **Coordinator** | `/coordinator` | Runs the plan through the roles below and brings you in only at a stop. It routes; it never writes content or answers for you. | Status lines only |
+| **Coordinator** | `/coordinator` | Runs the plan through the roles below and brings you in only at a stop. Starts a ticket only when its dependencies' PRs are merged, and with Auto-merge on merges each PR after the named checks pass. It routes; it never writes content or answers for you. | Status lines, and at the merge step the `merge:` line and findings holding the facts verbatim |
 | **Builder** | run by the coordinator | Implements the plan's tasks, one atomic commit each. Builds only what was planned. | Source code |
 | **QA Engineer** | run by the coordinator | Writes the failing tests before the Builder builds (test-first), then after the build confirms they pass and verifies the running app (Verify). Never edits source. | Tests, and evidence under `.gsd/` |
 | **Reviewer** | run by the coordinator, or `/reviewer` | Reviews a spec and each ticket's plan before the build (Plan Mode), the finished branch against its spec, and another developer's PR against its ticket. In its review of the finished branch it judges each captured mockup pair for structural match. On an epic spec, Plan Mode flags any decision deferred to a later role and, with Visual alignment on, a non-small UI surface missing its Visual decisions entry or mockup, and a small-addition exception that does not meet the definition. | Review files only |
-| **Integrator** | run by the coordinator | Runs the gates and drafts the PR. For risk tier 1 or 2 it pushes and opens the PR in the same run; for tier 3 it writes an explainer page and waits for your approval first. | The PR draft and explainer only |
+| **Integrator** | run by the coordinator | Runs the gates and drafts the PR. For risk tier 1 or 2 it pushes and opens the PR in the same run; for tier 3, and with Auto-merge on for tier 1 or 2 work with manual steps before the merge, it writes an explainer page and waits for your approval first. With Auto-merge on, it then hands the PR to the coordinator's merge step. It never merges. | The PR draft and explainer only |
 
 `/builder`, `/qa`, and `/integrator` also exist for running a single role by hand.
 
@@ -45,19 +45,21 @@ Coordinator ──> QA (test-first) ──> Builder ──> QA (after build + Ve
                                                                                            tier 3: PR draft ──> you approve  (gate 3)
 
                     a role may stop on an exception ──> you decide                           (gate 2)
+
+With Auto-merge on only:  Integrator ──> Coordinator (merge: wait for the named checks, then merge)
 ```
 
 `/spec` runs once per feature or epic. Each ticket then runs through `/coordinator <ticket ID>`, or bare `/coordinator` runs every ready ticket (see **The Loop**). A ticket or request without a spec gets "run `/spec`".
 
-Per ticket, the stages run in this order: `plan-review`, `test-first`, `build`, `qa`, `gates`, `review`, `ship`, `done`. In **test-first**, QA writes tests through public interfaces and confirms each fails for the stated reason (an assertion on the missing behavior); the Builder then turns them green without editing them. After the build, QA confirms they pass, fills gaps, and runs **Verify**. `test-first` is skipped when the spec's Protected Behaviors read `None - this work changes no behavior`, and `qa` too unless the spec has a mockup AC (a `proof: runtime` criterion naming an approved mockup), in which case QA only runs Verify, unless it has test work (a ledger test or an open `route: qa` finding).
+Per ticket, the stages run in this order: `plan-review`, `test-first`, `build`, `qa`, `gates`, `review`, `ship`, `merge`, `done` (`merge` only with Auto-merge on). In **test-first**, QA writes tests through public interfaces and confirms each fails for the stated reason (an assertion on the missing behavior); the Builder then turns them green without editing them. After the build, QA confirms they pass, fills gaps, and runs **Verify**. `test-first` is skipped when the spec's Protected Behaviors read `None - this work changes no behavior`, and `qa` too unless the spec has a mockup AC (a `proof: runtime` criterion naming an approved mockup), in which case QA only runs Verify, unless it has test work (a ledger test or an open `route: qa` finding).
 
 ### The three gates
 
 | Gate | When | What you decide |
 |---|---|---|
 | **1. Spec approval** | Once per feature, before any ticket is written | The objectives, the acceptance criteria and how each is proved, the boundaries (Always, Ask, Never), the decisions made for later roles, the tickets with their risk tier and dependencies, and the **Protected Behaviors** of each ticket (the test budget) |
-| **2. Exceptions** | Only when something leaves what you approved | An Ask boundary, a build deviation or blocker, a fix that changes an acceptance criterion or an existing protected behavior, a listed behavior that cannot be tested, a finding still open after the third review, a finding that came back after its fix |
-| **3. Ship approval** | Before anything is pushed, for risk tier 3 only | The PR title and description, the commits going out, and the `explainer.html` page. Tiers 1 and 2 open the PR without a stop. You always merge yourself |
+| **2. Exceptions** | Only when something leaves what you approved | An Ask boundary, a build deviation or blocker, a fix that changes an acceptance criterion or an existing protected behavior, a listed behavior that cannot be tested, a finding still open after the third review, a finding that came back after its fix, a problem at the merge step that no fix from the Architect can settle |
+| **3. Ship approval** | Before anything is pushed, for risk tier 3, and with Auto-merge on for tier 1 or 2 work with manual steps before the merge | The PR title and description, the commits going out, any manual steps needed before the merge, and the `explainer.html` page. With Auto-merge off you merge the PR yourself. With Auto-merge on you choose "Ship and merge" (the coordinator merges it after the named checks pass) or "Ship only" (you merge it). Otherwise tiers 1 and 2 open the PR without a stop |
 
 Roles do not stop to report progress or to re-confirm approved work.
 
@@ -71,6 +73,8 @@ Every problem a role raises is a **finding** with a route. The first rule that m
 | `qa` | The finding concerns test code only | QA Engineer |
 | `direct` | It names the exact location to change, changes no protected behavior, and a failing test or gate check already proves it. The one exception: a mockup mismatch the Reviewer located, proved by its captured pair and confirmed by recapture | Builder, with no re-planning |
 | `architect` | Everything else | Architect plans a phase and Builder builds it. You approve the phase only when it would change an acceptance criterion, an existing protected behavior, or an Ask or Never boundary |
+
+A problem the coordinator finds at the merge step takes its route from its own table in the `coordinator` skill: a failed check or a conflict goes to the Architect, the rest to you. Any change to a tier 3 branch after approval needs a new ship approval, except a clean update from the base.
 
 When the spec's Protected Behaviors read `None - this work changes no behavior`, QA is skipped, unless the spec has a mockup AC: then QA only runs Verify, unless it has test work (a ledger test or an open `route: qa` finding).
 
@@ -115,7 +119,7 @@ Git records what changed. These files record only what git cannot: what was appr
 | Skill | Description |
 |---|---|
 | `state-machine` | The `.gsd/` layout, the status and notes files, finding routes, and the stop protocol. Loaded by every role. |
-| `gates` | The mechanical checks as a script: test and lint commands, skip markers and debug leftovers on added lines, AI attribution in commits, protected files, branch freshness. |
+| `gates` | The mechanical checks as a script: test and lint commands, skip markers and debug leftovers on added lines, AI attribution in commits, protected files, branch freshness. Compares the branch with the freshly fetched base when there is an `origin`. |
 | `testing-standards` | What earns a test, what never does, how strong a test must be, and how tests are pruned and judged. |
 | `review` | The code quality review the Reviewer applies. Also usable on demand. |
 | `git-standards` | Commit message format and the no-AI-attribution rule. |
@@ -129,6 +133,7 @@ Git records what changed. These files record only what git cannot: what was appr
 |---|---|
 | **Visual alignment** | For UI work, `/spec` runs a `lavish` review round with a proposed mockup for each surface that is not a small addition, and records the approved mockups in `.gsd/specs/<spec-slug>/` and in the spec's Visual decisions. The Reviewer's Plan Mode checks the spec's Visual decisions and small-addition exceptions against the definition in `lavish/spec-questions.md`. |
 | **Backlog** | The `backlog/` folder, `roadmap-generator`, and the Notion mirror. `/spec` turns it on, because it writes tickets there. The coordinator accepts a ticket ID or `next`, and the Integrator closes the item when its PR opens. |
+| **Auto-merge** | The coordinator merges each PR after the named CI checks pass. Written `- Auto-merge: on (checks: <name>; <name>) \| off`, off by default. It needs a CI check that runs the full test suite on PRs into the Base branch. The full suite still also runs locally. |
 
 ### On demand
 
@@ -255,13 +260,14 @@ When the spec has acceptance criteria tagged `proof: runtime`, QA's run after th
 
 Bare `/coordinator`, on a branch with no unfinished feature, runs tickets one at a time in the current workspace:
 
-- **Selection:** unfinished in-progress features first, then `ready` tickets that have a `spec:` and whose `depends:` tickets are all `done`, P0 first, lowest ID next. Each ticket runs to `done`, then the next is picked. `/coordinator <ID>` still runs a single ticket.
-- **Stacking:** a ticket that depends on another is planned on its dependency's branch, and its PR targets that branch. Limit: when you squash-merge the lower PR, the stacked branch must be rebased onto `main` before it merges. Nothing rebases it for you.
-- **Parking:** a ticket that ends on a stop or an open finding for you is parked, the workspace is marked with a notification naming the ticket and the stop, and the loop moves on. Tickets that depend on a parked ticket wait. A Builder that stops sets its unfinished work aside in a named stash, so the loop can switch branches, and restores it when the stop is answered.
+- **Selection:** a ticket waiting at the merge step first, then unfinished features, then `ready` tickets that have a `spec:`, in the last two cases only when every ticket in `depends:` is merged. P0 first, lowest ID next. Each ticket runs to `done`, then the next is picked. `/coordinator <ID>` still runs a single ticket.
+- **Dependencies:** a ticket waits until every dependency's PR is merged into the Base branch, and each ticket's branch starts from the fetched Base branch. A ticket that was replaced counts as merged when all its replacements are.
+- **Merging (Auto-merge on):** the coordinator waits for every named check on the PR's head, updates the PR from the base when it is behind, and merges with a merge commit. A failed check is re-run once; a failure or a conflict goes to the Architect, and anything it cannot settle comes to you. It never uses `--admin`, never force-pushes, and does not merge on a branch with a merge queue.
+- **Parking:** a ticket that ends on a stop or an open finding for you is parked, the workspace is marked with a notification naming the ticket and the stop, and the loop moves on. Tickets that depend on a ticket whose PR is not merged wait. A Builder that stops sets its unfinished work aside in a named stash, so the loop can switch branches, and restores it when the stop is answered.
 - **Batched stops:** when nothing is runnable, the coordinator shows every open stop, one at a time, each labeled with its ticket ID. Each answer resumes that ticket on its own branch, and the loop continues.
-- **Finish:** when nothing is runnable and nothing is parked, it reports the PRs opened in this run and runs the ledger.
+- **Finish:** when nothing is runnable and nothing is parked, it reports the PRs opened in this run, saying whether each was merged, and runs the ledger. Before that, it lists each waiting ticket with the dependency it waits on and that PR's URL or the reason.
 
-After the spec is approved, your only actions are merging PRs and answering the batched stops.
+With Auto-merge off, an unattended run stops at the first unmerged dependency: merge that PR and run `/coordinator` again. After the spec is approved, your actions are answering the batched stops and, where the coordinator does not merge, merging PRs.
 
 ---
 
@@ -277,7 +283,7 @@ After the spec is approved, your only actions are merging PRs and answering the 
    ```
    /coordinator
    ```
-5. Answer the stops as they come. For a risk tier 3 ticket the last one is the PR draft; for tiers 1 and 2 the PR opens by itself. Merge the PRs yourself.
+5. Answer the stops as they come. For a risk tier 3 ticket, and with Auto-merge on for a tier 1 or 2 ticket with manual steps before the merge, the last one is the PR draft; otherwise the PR opens by itself. With Auto-merge off, you merge each PR; with it on, the coordinator merges them, except those you chose "Ship only" for and those kept for you because of their manual steps.
 
 To review someone else's PR, check out their branch and run `/reviewer <PR number> <acceptance criteria>`.
 

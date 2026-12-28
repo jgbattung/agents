@@ -52,11 +52,12 @@ Never stage or commit anything under `.gsd/`.
 - **Active feature:** the folder whose name matches the slug of the current branch (`git branch --show-current`).
 - If no folder matches the current branch, do not pick another one. Say which folders exist and ask.
 - `.gsd/specs/` and `.gsd/peer-reviews/` are not feature folders.
+- **Base ref:** what a branch is compared with. Run `git fetch origin +refs/heads/<Base Branch>:refs/remotes/origin/<Base Branch>` as best effort. The base ref is `origin/<Base Branch>` when that ref exists, else the local `<Base Branch>`. The destination is spelled out because `git fetch origin <branch>` can succeed and update only `FETCH_HEAD`, leaving `origin/<branch>` stale: every role that fetches a branch to use its `origin/<branch>` ref uses this form. Roles that diff or log a branch against its base use the base ref.
 - A feature `spec.md` written before Boundaries existed has `What NOT To Do` instead. Every role reads each of its entries as a **Never** boundary.
 - Read and write only the active feature's folder and `project-context.md`. Other features' folders belong to other work. Three exceptions:
   - **Shared epic specs.** `/spec` writes the draft `specs/<spec-slug>.draft.md` and renames it to `specs/<spec-slug>.md` on approval; only a file without `.draft` is approved, and tickets and the Architect never name a draft. The Reviewer in Plan Mode writes `specs/<spec-slug>.review.md`. The Architect in Ticket Planning Mode and the Reviewer in Plan Mode read the epic spec a ticket names in `spec:`. `/spec` also writes `specs/<spec-slug>/` (approved mockups) before the spec is approved; once the spec is approved, that folder is immutable like the spec, and any role may read it. Any role may read the epic spec named under **Spec** in the active feature's `spec.md`.
   - **Pre-feature planning.** The coordinator's ticket-planning start and the Architect in Ticket Planning Mode run before a feature folder exists. The Architect creates it, so the "no folder matches, ask" rule does not apply to them.
-  - **Loop Mode.** The coordinator reads, read-only, for every candidate ticket's feature folder, `status.md` and the `severity`, `route` and `status` lines of `notes.md`, plus the frontmatter of `backlog/*.md` and `backlog/archive/*.md`. The "no folder matches, ask" rule does not apply to it there.
+  - **Loop Mode.** The coordinator reads, read-only, for every candidate ticket's feature folder, `status.md` and the `severity`, `route` and `status` lines of `notes.md`, plus the frontmatter of `backlog/*.md` and `backlog/archive/*.md` and the `Replaced by` line of an archived item's Notes (reads it also makes when it resolves a given ticket ID and checks that ticket's dependencies). The "no folder matches, ask" rule does not apply to it there.
 
 ## 4. Project Context
 
@@ -79,7 +80,9 @@ Never stage or commit anything under `.gsd/`.
     ## Workflow options
     - Visual alignment (Lavish): on | off
     - Backlog (/spec tickets, backlog folder, roadmap, Notion): on | off
+    - Auto-merge: on (checks: <name>; <name>) | off
     ```
+    With Auto-merge on, the coordinator merges each PR after the named checks pass. The names are the CI checks that run the project's full test suite on PRs into the Base branch, exactly as GitHub shows them, separated by `;` because a name can contain a comma. A missing line, or `on` with no names, means `off`.
     When an option is `off` or the section is missing, do not read the skills or files that option covers.
   - `## Role runtimes` (optional) - which tool runs each role by default, `claude` or `codex`, one line per role key (`architect`, `coordinator`, `builder`, `qa`, `reviewer`, `integrator`):
     ```markdown
@@ -103,10 +106,11 @@ Never stage or commit anything under `.gsd/`.
 ```markdown
 # Status: <slug>
 
-stage: planning | plan-review | test-first | build | qa | gates | review | ship | done
+stage: planning | plan-review | test-first | build | qa | gates | review | ship | merge | done
 stop: none | deviation | blocker | budget | remediation-approval | findings | ship-approval
 runtimes: <empty, or role=tool pairs, e.g. qa=codex, reviewer=claude>
 ticket: <empty, or the backlog ID this feature implements>
+merge: <empty, or auto | user, then pr=<number> head=<commit>>
 stop_detail: <empty, or the stop block (Section 9) on the lines below, up to ## Tasks>
 
 ## Tasks
@@ -119,13 +123,15 @@ stop_detail: <empty, or the stop block (Section 9) on the lines below, up to ## 
 
 Rules:
 
-- The stage order is `planning`, `plan-review`, `test-first`, `build`, `qa`, `gates`, `review`, `ship`, `done`. `test-first` is skipped when the spec's Protected Behaviors read `None - this work changes no behavior`, and `qa` is skipped then too unless the spec has a **mockup AC**: an acceptance criterion tagged `proof: runtime` that names an approved mockup file under `.gsd/specs/<spec-slug>/` (written by `/spec` only when Visual alignment is `on`). On such a spec, a `qa` run is verification-only (no tests, Verify only) when `## Test Ledger` has no test entries and no `route: qa` finding is open; otherwise QA takes its usual mode (see the QA role's Mode Check).
+- The stage order is `planning`, `plan-review`, `test-first`, `build`, `qa`, `gates`, `review`, `ship`, `merge`, `done`. `merge` is used only with Auto-merge on; otherwise `ship` goes to `done`. `test-first` is skipped when the spec's Protected Behaviors read `None - this work changes no behavior`, and `qa` is skipped then too unless the spec has a **mockup AC**: an acceptance criterion tagged `proof: runtime` that names an approved mockup file under `.gsd/specs/<spec-slug>/` (written by `/spec` only when Visual alignment is `on`). On such a spec, a `qa` run is verification-only (no tests, Verify only) when `## Test Ledger` has no test entries and no `route: qa` finding is open; otherwise QA takes its usual mode (see the QA role's Mode Check).
 - Before a role ends its run, it sets `stage` and `stop`, and appends one line to `## History`.
 - The Builder ticks a task only after its `<verify>` passed and its commit exists. The one exception: `<verify>` fails only on a QA-written test that the Builder has raised as a `route: qa` finding (see the Builder's definition).
 - When the Architect appends a phase to the plan, it adds that phase's tasks to `## Tasks` unticked.
 - `stage` names the step that should run next, not the one that just finished.
 - Only the coordinator writes `runtimes:`, when the user asks for a tool for a role in this feature. It overrides `## Role runtimes` in `project-context.md` for that feature.
 - The Architect writes `ticket:` in Ticket Planning Mode when it first creates `status.md`: the resolved ID, also when it was asked for `next`. No other role edits it.
+- In the `merge:` line, `auto` means the coordinator merges the PR and `user` means the user does. `head` is the shipped commit. Who writes the line depends on the stage. At `stage: ship` the Integrator writes it once the PR exists, and replaces a line left from before a fix with the new `head` and the new choice, whatever the old choice was. At `stage: merge` only the coordinator changes it (a clean base update, or `auto` to `user` on the user's decision). No other role edits it.
+- When the coordinator shows a `route: user` finding, it appends a History line containing `asked user F<n>`, so the count survives a later change of route.
 
 ## 7. The Notes File
 
@@ -135,7 +141,7 @@ Rules:
 |---|---|---|
 | `## Decisions` | Architect | The approach chosen, trade-offs, and findings deliberately not planned |
 | `## Deviations` | Builder | Where the build departed from the plan, and why |
-| `## Findings` | QA Engineer, Reviewer, gates script, and the Architect for review feedback from people | One entry per finding, in the format of Section 8 |
+| `## Findings` | QA Engineer, Reviewer, gates script, the coordinator at `stage: merge`, and the Architect for review feedback from people | One entry per finding, in the format of Section 8 |
 | `## Test Ledger` | QA Engineer | Each test, the behavior it protects, its reason, and its failure statement |
 | `## Verification` | QA Engineer | Each `proof: runtime` AC, pass or fail, and its evidence file in `evidence/`; a mockup AC records `captured` with its evidence files, or a capture failure |
 | `## Not Tested` | QA Engineer | Behaviors deliberately not tested or left as manual checks, with reasons |
@@ -148,7 +154,7 @@ Every problem one role raises for another is a finding in `notes.md`:
 
 ```markdown
 ### F<n> - <one-line title>
-- source: builder | qa | reviewer | gates | integrator | user
+- source: builder | qa | reviewer | gates | integrator | coordinator | user
 - severity: blocker | important | suggestion
 - route: direct | architect | qa | user | none
 - where: <file>:<line>
@@ -162,7 +168,7 @@ Every problem one role raises for another is a finding in `notes.md`:
 
 ### Routes
 
-Whoever raises a finding sets its `route`. Apply these rules in order and take the first that matches:
+Whoever raises a finding sets its `route`. A finding with `source: coordinator` takes its route from the coordinator's merge problem table instead of these rules. For every other finding, apply these rules in order and take the first that matches:
 
 1. **`user`** - AI attribution in the branch's commit history (no role rewrites history), or a finding that repeats an earlier one which was already resolved or answered.
 2. **`qa`** - the finding concerns test code only: a `[Test Quality]` finding, a skip this branch introduced, or a protected behavior with no test.

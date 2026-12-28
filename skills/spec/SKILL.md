@@ -19,14 +19,17 @@ Run this whenever `.gsd/project-context.md` lacks `## Conventions`, `## Commands
 
 Also run it when `## Commands` lacks a `dev` or `url` line (a project set up before they existed). In that case detect and ask only the `dev` and URL question, add the two lines to `## Commands`, and leave every other section and line as it is (project context is merge-only).
 
-1. **Detect what the repository shows:** default branch (`git symbolic-ref --short refs/remotes/origin/HEAD`), branch naming (`git branch -r`), commit style (`git log --format=%s -30`, plus any commitlint or husky config), a PR template (`.github/pull_request_template.md`, `.github/PULL_REQUEST_TEMPLATE/`, `docs/`), the test and lint commands, the `dev` command that starts the app and its local URL (package scripts, Makefile, CI config), and anything stated in `CONTRIBUTING.md` or the README.
+Also run it when `## Workflow options` has no Auto-merge line. As with `dev` and `url`, detect and ask only that question then, add the one line, and leave every other section and line as it is. When both are missing, ask both.
+
+1. **Detect what the repository shows:** default branch (`git symbolic-ref --short refs/remotes/origin/HEAD`), branch naming (`git branch -r`), commit style (`git log --format=%s -30`, plus any commitlint or husky config), a PR template (`.github/pull_request_template.md`, `.github/PULL_REQUEST_TEMPLATE/`, `docs/`), the test and lint commands, the `dev` command that starts the app and its local URL (package scripts, Makefile, CI config), and anything stated in `CONTRIBUTING.md` or the README. For Auto-merge, detect the names of the checks that run on PRs into the Base branch, from the CI configuration and from `gh pr checks <a recent PR into the Base branch> --json name,workflow`, and what each runs: the full test suite, part of it, or no tests. A check that runs only on pushes, or on PRs into another branch, does not count.
 2. **Ask the user.** Present what you detected and how confident you are as a short bulleted list, then ask, as numbered questions, about everything you could not detect or that is ambiguous. Always also ask:
    - *"Is there anything the team has told you that I should follow - ticket ID requirements, review rules, files or areas not to touch, release or branching practices?"*
    - *"What command starts the app locally, and at what URL? (`none` if there is no app.)"* - recorded in `## Commands` as `- dev: <command>` and `- url: <url>`.
    - *"Should UI proposals be shown as a visual review page (Lavish) in this project?"*
+   - *"Should the coordinator merge each PR by itself once CI passes?"* Show every detected check name with what it runs, or say that none was found. Recommend `on`, naming the checks to list, only when the full suite runs on PRs into the Base branch, in one check or in several together. Otherwise recommend `off` and say why. An answer of `on` needs at least one check name.
 
    Wait for the answers. Do not guess.
-3. **Write the sections** as the `state-machine` skill defines them. `## Conventions` has: **Base branch**, **Branch naming**, **Commit format**, **PR template** (file path, or "none"), **Ticket reference**, **Protected files**, **Other team rules**. For an entry the user has no answer for, record the default and mark it `(default, unconfirmed)`: base branch `main`, branch naming `feature|fix|chore/short-description`, commit format per the `git-standards` skill, Visual alignment `off`.
+3. **Write the sections** as the `state-machine` skill defines them. `## Conventions` has: **Base branch**, **Branch naming**, **Commit format**, **PR template** (file path, or "none"), **Ticket reference**, **Protected files**, **Other team rules**. For an entry the user has no answer for, record the default and mark it `(default, unconfirmed)`: base branch `main`, branch naming `feature|fix|chore/short-description`, commit format per the `git-standards` skill, Visual alignment `off`. Record the Auto-merge answer as the `state-machine` skill defines the line; the default for no answer is `off`.
 
 ## Step 1b - Backlog On
 
@@ -93,7 +96,7 @@ Tickets are thin vertical slices, each independently shippable. Each has:
 - acceptance criteria that cite the spec's AC IDs;
 - Boundaries, inherited from the spec or narrowed;
 - Protected Behaviors, chosen with the `testing-standards` skill (Sections 1, 2, and 4);
-- `depends:` (ticket IDs it needs first);
+- `depends:` (the ticket IDs that must be merged before this one starts);
 - `risk-tier:` 1 (copy, config, docs, isolated UI), 2 (feature logic), or 3 (database migrations, auth, money math, infrastructure).
 
 ## Step 6 - Spec Review
@@ -131,7 +134,7 @@ Revise and present again until the user approves. Nothing is written to `backlog
 
 ## Step 9 - Finish
 
-Tell the user to run bare `/coordinator` (Loop Mode) on a branch with no unfinished feature, which runs every ready ticket; `/coordinator <ticket ID>` stays available for one ticket. Inside Orca, open the coordinator in a new pane to the right of this one with no ticket ID, then tell the user it is running beside this pane. Run `orca` from PowerShell. From Git Bash, set `MSYS_NO_PATHCONV=1` first, or Git Bash rewrites `/coordinator` into a Windows path. Resolve the `coordinator` runtime from `## Role runtimes` in `.gsd/project-context.md`, else the coordinator's default tool in the `coordinator` skill's model table.
+Tell the user to run bare `/coordinator` (Loop Mode) on a branch with no unfinished feature, which runs every ready ticket whose dependencies are merged; `/coordinator <ticket ID>` stays available for one ticket. Inside Orca, open the coordinator in a new pane to the right of this one with no ticket ID, then tell the user it is running beside this pane. Run `orca` from PowerShell. From Git Bash, set `MSYS_NO_PATHCONV=1` first, or Git Bash rewrites `/coordinator` into a Windows path. Resolve the `coordinator` runtime from `## Role runtimes` in `.gsd/project-context.md`, else the coordinator's default tool in the `coordinator` skill's model table.
 
 For `claude`:
 ```
