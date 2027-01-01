@@ -46,15 +46,16 @@ const DEBUG_LEFTOVERS = [
 // a wrong exemption hides a real leftover. Comments and escaped characters are
 // recognized, so that text the shell does not run is never read as a command. A word is
 // matched as a whole, so a `#` inside it, also after an escaped character, starts no comment.
+// A redirection and its destination are not words of the command.
 const SHELL_TOKEN =
-  /(?<skipped>#[^\n]*|\\\n)|(?:"(?:\\[^]|[^"\\])*"|'[^']*'|\\[^]|[^\s;|&()<>"'\\])+|(?<unread>\(|<<)|[<>][&|]|&&|\|\||[;|&\r\n]|[^\S\r\n]+|./g;
-const WORD_PART = /"((?:\\[^]|[^"\\])*)"|'([^']*)'|\\([^])|[$`*?[{~<>]/g;
+  /(?<skipped>#[^\n]*|\\\n)|(?<unread>\(|\d*<<|&>)|(?<redirect>\d*(?:[<>]&|>[>|]|<>|[<>]))|(?:"(?:\\[^]|[^"\\])*"|'[^']*'|\\[^]|[^\s;|&()<>"'\\])+|&&|\|\||[;|&\r\n]|[^\S\r\n]+|./g;
+const WORD_PART = /"((?:\\[^]|[^"\\])*)"|'([^']*)'|\\([^])|[$`*?[{~]/g;
 // Stands for text that only the shell knows (a variable, a file pattern). No path contains it.
 const UNKNOWN = '\0';
 const COMMAND_SEPARATOR = /^(?:&&|\|\||[;|&\r\n])$/;
 // Syntax inside a word whose text can hold commands or spaces: a substitution, `${A:-b c}`, `$'a'`.
 const UNREAD_WORD = /`|\$(?:[(']|\{(?!\w+\}))/;
-// A command name that leaves the folder of the next commands alone. Shell syntax (`!`, `{`, `>`)
+// A command name that leaves the folder of the next commands alone. Shell syntax (`!`, `{`)
 // and unknown text do not match, nor do the words that can run another command in the same shell.
 const PLAIN_COMMAND = /^[\w./@:+-]+$/;
 const SHELL_COMMANDS = new Set(
@@ -138,14 +139,20 @@ function shellText(text) {
 function splitCommands(script) {
   const commands = [[]];
   let word = null;
+  let redirected = false;
   const endWord = () => {
-    if (word !== null) commands.at(-1).push(word);
+    if (word === null) return;
+    if (!redirected) commands.at(-1).push(word);
     word = null;
+    redirected = false;
   };
   for (const { 0: token, groups } of script.matchAll(SHELL_TOKEN)) {
     if (groups.skipped) continue;
     if (groups.unread) break;
-    if (COMMAND_SEPARATOR.test(token)) {
+    if (groups.redirect) {
+      endWord();
+      redirected = true;
+    } else if (COMMAND_SEPARATOR.test(token)) {
       endWord();
       commands.push([]);
     } else if (/^\s+$/.test(token)) {
