@@ -334,18 +334,45 @@ orca terminal send --terminal <handle> --text '$<skill> Feature: <slug> Branch: 
 - When the text holds the user's words, pass it so this session's PowerShell does not alter it either: for example a single-quoted string with each `'` doubled, or a single-quoted here-string.
 - If the split times out, re-run it with `--retry-split <leafId>` from the error, as the CLI's note says, instead of splitting again.
 - Run one role at a time. The pipeline for a feature is sequential.
+- The 60 second `orca terminal wait` above only waits for the new pane to accept input. How to wait for the role itself is fixed by the wait mode, which you set when you send the role's prompt and keep for every repeated wait on that pane:
+  - **Counted wait**, when the feature has a `status.md` at that moment: just before the `send` that carries the role's prompt, and after your own last write to `status.md`, take the baseline with `node "${CLAUDE_SKILL_DIR}/scripts/wait-role.mjs" --count --status .gsd/<slug>/status.md`. Write nothing to `status.md` while the role runs.
+  - **Planning wait**, when there is none at that moment (loop row 0, and the Reviewer that `/spec` starts by this section in its Step 6): take no count. It stays a planning wait even when `status.md` appears during the run. Never take a count later: it would swallow the closing line.
 
-**Knowing a role finished.** Waiting, ending the session, closing the pane, stops, and Resume work the same for both tools; `/exit` ends a Codex session too. Wait for its pane to go idle:
+**Knowing a role finished.** Waiting, ending the session, closing the pane, stops, and Resume work the same for both tools; `/exit` ends a Codex session too. Wait for the role with the wait script. For a counted wait:
 
 ```
-orca terminal wait --terminal <handle> --for tui-idle --timeout-ms 540000 --json
+node "${CLAUDE_SKILL_DIR}/scripts/wait-role.mjs" --terminal <handle> --status .gsd/<slug>/status.md --history-count <baseline>
 ```
 
-- Wait only with this command. Do not poll `status.md` for a pattern of your own: a line that only mentions the role (`routed to architect`) matches at once, every wait returns within a second, and a role that has just started looks stalled. Judge how long a role has run from the pane's own timer, never from how many waits you made, and never end or restart a working role because it seems slow: tell the user and let them decide.
-- Exit 0 means the pane is idle, not that the role succeeded. Re-read `status.md` and the findings, and take the next row of the loop from them.
-- Exit 1 with `error.code` `timeout` means it is still working. Before waiting again, run `orca worktree ps --agent-wait --json` and find the row whose `address` is the handle. If its `state` is `waiting`, the role is stuck on a question in its own pane, which no role should ask. Tell the user which pane it is, and wait for them.
-- If the pane is idle and the role has not added a `## History` line, wait on the same handle once more before treating it as a role that ended without updating `status.md`.
-- When you have read the result, end the role's session, then close its pane:
+For a planning wait:
+
+```
+node "${CLAUDE_SKILL_DIR}/scripts/wait-role.mjs" --terminal <handle>
+```
+
+If `${CLAUDE_SKILL_DIR}` is not substituted in your environment, the script is at `scripts/wait-role.mjs` inside this skill's folder.
+
+- The script returns within 9 minutes, so run it in the foreground with a tool time limit of 10 minutes (600000 ms).
+- Wait only with this script. Never write a watcher or a loop of your own, and never poll `status.md` or the pane instead.
+- It prints one JSON object. Take the one action for its `outcome`:
+
+| Outcome | Action |
+|---|---|
+| `finished` | The role ended; this does not mean that it succeeded. Clean up (below), then go on from the files |
+| `working` | Tell the user in one line which role is running and for how long (the sum of `elapsedSeconds` over this role's waits), then wait again with the same command. With `paneState` `unknown`, add that Orca could not be read |
+| `needs-user` | The role is stuck on a question in its own pane, which no role should ask. Tell the user which pane it is, wait for them, then wait again with the same command |
+| `idle` | Read the pane (`orca terminal read --terminal <handle> --screen --json`). When a background command is still running there, tell the user in one line, as for `working`, and wait again with the same command. Otherwise the role ended: clean up, then go on from the files |
+| `gone` | The role ended and its pane is closed or exited. Send no command to that handle, neither `/exit` nor a close. Go on from the files |
+
+**Go on from the files** means, by the kind of wait:
+
+- Counted wait: re-read `status.md` and the findings, and take the next row of the loop. When the role added no `## History` line other than the Integrator's gate record, it ended without updating `status.md`: see "Notes on the loop".
+- Planning wait for a ticket: continue as "Starting" (b) says for when the Architect ends, by the folder that the ticket's `branch:` names. With a folder, its stop or the loop decides; `stage: planning` means the run was interrupted, and row 2b finishes it. With no folder, show the Architect's final message and stop, and do not start it again. Read that message from the pane before cleaning up; after `gone`, say instead that its pane closed before it wrote a feature folder.
+- Planning wait for the Reviewer of `/spec`: go back to its Step 6 when the review file exists. Otherwise start a fresh Reviewer once, and if that one also leaves no file, tell the user.
+
+Never end or restart a working role because it seems slow: tell the user and let them decide.
+
+- **Cleaning up.** Only once the role has ended by `finished`, or by `idle` with no background command running, or when the user told you to end it, and before you start another role, end the role's session, then close its pane. Never do this before waiting again (`working`, `needs-user`, `idle` with a background command), and never after `gone`. With `paneState` `no-agent` the agent has already exited, so skip `/exit` and only close the pane:
   ```
   orca terminal send --terminal <handle> --text "/exit" --enter --json
   orca terminal close --terminal <handle> --json
