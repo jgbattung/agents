@@ -174,24 +174,28 @@ function runnerTarget(words) {
     else if (words[i] === 'npx') {
       i += 1;
       while (NPX_OPTIONS.has(words[i])) i += 1;
+      if (words[i] === '--') i += 1;
     } else break;
   }
   const runner = words[i];
   if (!RUNNERS.has(runner)) return null;
-  for (i += 1; i < words.length; i += 1) {
-    const word = words[i];
-    if (word.startsWith('-')) {
-      if (NO_TARGET_OPTIONS.has(word.split('=')[0])) return null;
-      if (VALUE_OPTIONS.has(word)) i += 1;
-      else if (!FLAG_OPTIONS.has(word) && !/^--[^=]+=/.test(word)) return null;
-    } else if (!(runner === 'tsx' && word === 'watch')) {
-      // An unknown part can be empty, or several words, and so change which word is the target.
-      const command = words.findIndex((part) => !ASSIGNMENT.test(part));
-      if (words.slice(command, i + 1).some((part) => part.includes(UNKNOWN))) return null;
-      return { runner, target: path.posix.normalize(word) };
-    }
+  i += 1;
+  if (runner === 'tsx' && words[i] === 'watch') i += 1;
+  for (; words[i]?.startsWith('-') && words[i] !== '--'; i += 1) {
+    const option = words[i];
+    if (NO_TARGET_OPTIONS.has(option.split('=')[0])) return null;
+    if (VALUE_OPTIONS.has(option)) i += 1;
+    else if (!FLAG_OPTIONS.has(option) && !/^--[^=]+=/.test(option)) return null;
   }
-  return null;
+  // The word after the end-of-options delimiter names the file, whatever it looks like.
+  if (words[i] === '--') i += 1;
+  const word = words[i];
+  // `node inspect` starts the debugger, also after the delimiter.
+  if (word === undefined || (runner === 'node' && word === 'inspect')) return null;
+  // An unknown part can be empty, or several words, and so change which word is the target.
+  const command = words.findIndex((part) => !ASSIGNMENT.test(part));
+  if (words.slice(command, i + 1).some((part) => part.includes(UNKNOWN))) return null;
+  return { runner, target: path.posix.normalize(word) };
 }
 
 /** The one file at HEAD that the runner runs for this target, or null. */
