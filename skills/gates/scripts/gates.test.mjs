@@ -526,6 +526,90 @@ test('does not exempt a file when unknown text or a directory change can make th
   );
 });
 
+test('does not exempt a file after shell syntax that can change the directory or inside syntax it does not parse', () => {
+  const cwd = repo({
+    'package.json': JSON.stringify({
+      scripts: {
+        // With GO=cd, each of these can change the directory before the file runs.
+        negation: '! "$GO" skills || node build.js',
+        condition: 'if $GO sub; then echo a; fi; node src/condition.js',
+        commandWord: 'command $GO sub; node src/command-word.js',
+        evaluated: 'eval "$GO sub"; node src/evaluated.js',
+        pushed: 'pushd sub; node src/pushed.js',
+        leadingRedirection: '2>log cd sub; node src/leading-redirection.js',
+        // The shell ends at `exec`.
+        replacedShell: 'exec node src/replaced.js; node src/after-exec.js',
+        // Text that is only printed, or that runs in a shell of its own.
+        subshell: '(cd sub; node src/subshell.js)',
+        substitution: 'echo $(cd sub && node src/substitution.js --x)',
+        quotedSubstitution: 'echo "$(echo "a ; node src/quoted-substitution.js b")"',
+        backticks: 'echo `cd sub; node src/backticks.js --x`',
+        defaultValue: 'echo "${A:-"b ; node src/default-value.js c"}"',
+        hereDocument: 'cat <<EOF\nnode src/here-document.js b\nEOF',
+        // A plain command changes nothing for the next one, whatever its arguments are.
+        unknownArgument: 'echo $GO && node run/unknown-argument.js',
+        patternArgument: 'rm -rf dist/* && node run/pattern-argument.js',
+        redirection: 'echo a 2>&1 && node run/redirection.js',
+        plainWord: 'echo cd && node run/plain-word.js',
+        laterSubstitution: 'node run/later-substitution.js --rev $(git rev-parse HEAD)',
+        laterQuotedSubstitution: 'node run/later-quoted-substitution.js --rev "$(git rev-parse HEAD)"',
+        bracedArgument: 'echo ${PORT} && node run/braced-argument.js',
+      },
+    }),
+  });
+  for (const file of [
+    'build.js',
+    'skills/build.js',
+    'src/condition.js',
+    'src/command-word.js',
+    'src/evaluated.js',
+    'src/pushed.js',
+    'src/leading-redirection.js',
+    'src/replaced.js',
+    'src/after-exec.js',
+    'src/subshell.js',
+    'src/substitution.js',
+    'src/quoted-substitution.js',
+    'src/backticks.js',
+    'src/default-value.js',
+    'src/here-document.js',
+    'run/unknown-argument.js',
+    'run/pattern-argument.js',
+    'run/redirection.js',
+    'run/plain-word.js',
+    'run/later-substitution.js',
+    'run/later-quoted-substitution.js',
+    'run/braced-argument.js',
+  ]) {
+    write(cwd, file, `${CONSOLE_CALL}\n`);
+  }
+  commit(cwd, 'feat: add files');
+
+  const result = gates(cwd);
+
+  assert.equal(result.status, 1);
+  assert.deepEqual(
+    result.failures.map((f) => `${f.check} ${f.where}`).sort(),
+    [
+      'debug-leftover build.js:1',
+      'debug-leftover skills/build.js:1',
+      'debug-leftover src/after-exec.js:1',
+      'debug-leftover src/backticks.js:1',
+      'debug-leftover src/command-word.js:1',
+      'debug-leftover src/condition.js:1',
+      'debug-leftover src/default-value.js:1',
+      'debug-leftover src/evaluated.js:1',
+      'debug-leftover src/here-document.js:1',
+      'debug-leftover src/leading-redirection.js:1',
+      'debug-leftover src/pushed.js:1',
+      'debug-leftover src/quoted-substitution.js:1',
+      'debug-leftover src/replaced.js:1',
+      'debug-leftover src/subshell.js:1',
+      'debug-leftover src/substitution.js:1',
+    ],
+  );
+});
+
 test('in a test file, flags framework skip markers but not a skip call on another object', () => {
   const cwd = repo();
   write(
