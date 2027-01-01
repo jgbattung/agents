@@ -1,19 +1,21 @@
 #!/usr/bin/env node
 // Waits for a role's Orca pane and prints one outcome.
 //
-//   node wait-role.mjs --terminal <handle> [--status <path> --history-count <n>]
+//   node wait-role.mjs --terminal <handle> [--status <path> --history-count <n>] [--beat]
 //   node wait-role.mjs --count --status <path>
 //
 // The first form prints {"outcome","terminal","elapsedSeconds","paneState"} within
 // 9 minutes. The outcome is gone, needs-user, finished, idle or working. Without
 // --status the feature has no status.md yet (planning a new ticket). The second
 // form prints the number of History lines, the baseline of a later wait.
+// --beat, for the coordinator's own run only, records a sign of life (run-watch.mjs)
+// after every reading that does not find needs-user or gone.
 // Exit code: 0 for every outcome, 2 on a usage error.
 
-import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { beat as recordBeat, runOrca, workspaceRoot } from './run-watch.mjs';
 
 const IDLE_MS = 5 * 60_000;
 const PLANNING_MS = 30_000;
@@ -42,18 +44,6 @@ export function hasCompletionLine(statusText, historyCount) {
   return historyLines(statusText).slice(historyCount).some((line) => !GATE_RECORD.test(line));
 }
 
-function runOrca(args, timeoutMs) {
-  const run = spawnSync('orca', [...args, '--json'], {
-    encoding: 'utf8',
-    timeout: timeoutMs,
-    maxBuffer: 64 * 1024 * 1024,
-    windowsHide: true,
-  });
-  if (run.error) throw run.error;
-  // A failed command prints its envelope on stdout too, with exit 1.
-  return JSON.parse(run.stdout);
-}
-
 const readFile = (file) => fs.readFileSync(file, 'utf8');
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -63,6 +53,7 @@ export async function waitForRole({
   historyCount,
   orca = runOrca,
   readStatus = readFile,
+  beat = () => {},
   now = Date.now,
   sleep = pause,
 }) {
@@ -141,6 +132,12 @@ export async function waitForRole({
   while (elapsed() < LAST_READING_MS) {
     const outcome = await read();
     if (outcome) return done(outcome);
+    // After every other reading, the last one too: the coordinator goes on or waits again.
+    try {
+      await beat();
+    } catch {
+      // A missed sign of life never affects the wait.
+    }
 
     const idle = ['idle', 'background', 'no-agent'].includes(paneState);
     idleSince = idle ? (idleSince ?? now()) : null;
@@ -176,6 +173,7 @@ async function main() {
         status: { type: 'string' },
         'history-count': { type: 'string' },
         count: { type: 'boolean', default: false },
+        beat: { type: 'boolean', default: false },
       },
     }));
   } catch (error) {
@@ -185,6 +183,7 @@ async function main() {
   const historyCount = values['history-count'];
 
   if (count) {
+    if (values.beat) return usageError('--beat does not go with --count.');
     if (status === undefined) return usageError('--count needs --status <path>.');
   } else {
     if (!terminal) return usageError('Missing --terminal <handle>.');
@@ -204,7 +203,9 @@ async function main() {
     process.stdout.write(`${countHistory(readFile(status))}\n`);
     return 0;
   }
+  const workspace = values.beat ? workspaceRoot() : null;
   const result = await waitForRole({
+    beat: workspace === null ? undefined : () => recordBeat({ workspace }),
     terminal,
     statusPath: status,
     historyCount: historyCount === undefined ? undefined : Number(historyCount),

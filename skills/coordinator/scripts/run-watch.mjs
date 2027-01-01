@@ -40,7 +40,7 @@ function output(command, args, timeoutMs, env) {
   return run.stdout.trim();
 }
 
-function runOrca(args, timeoutMs) {
+export function runOrca(args, timeoutMs) {
   const run = spawnSync('orca', [...args, '--json'], {
     encoding: 'utf8',
     timeout: timeoutMs,
@@ -90,6 +90,15 @@ function samePath(a, b) {
     return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
   };
   return key(a) === key(b);
+}
+
+/** The workspace of the current directory. Outside a repository no run is recorded there. */
+export function workspaceRoot() {
+  try {
+    return path.resolve(output('git', ['rev-parse', '--show-toplevel'], GIT_MS));
+  } catch {
+    return process.cwd();
+  }
 }
 
 const runsDir = (workspace) => path.join(workspace, '.gsd', 'runs');
@@ -348,14 +357,7 @@ async function main() {
     return 2;
   }
   const { command, run, args, ...options } = parsed;
-
-  let workspace;
-  try {
-    workspace = path.resolve(output('git', ['rev-parse', '--show-toplevel'], GIT_MS));
-  } catch {
-    // Outside a repository no run is recorded, and a command under beats still runs.
-    workspace = process.cwd();
-  }
+  const workspace = workspaceRoot();
 
   if (command === 'check') {
     const { resume, reason } = await checkRun({ workspace });
