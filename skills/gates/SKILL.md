@@ -1,6 +1,6 @@
 ---
 name: gates
-description: Runs the mechanical quality gates on a feature branch - test and lint commands, skip markers and debug leftovers on added lines, AI attribution in commit messages, protected files, and branch freshness. Used by the coordinator after the build and by the Integrator before shipping.
+description: Runs the mechanical quality gates on a feature branch - test and lint commands, skip markers and debug leftovers on added lines, AI attribution in commit messages, protected files, and branch freshness. Used by the Builder before it hands over, by the coordinator after the build, and by the Integrator before shipping.
 user-invocable: false
 ---
 
@@ -10,6 +10,7 @@ The gates are a script, not a judgment call. Run it, read its result, and do not
 
 ## When to Run
 
+- By the Builder, before it hands over, as Step 6 of the `builder-role` skill says. That step defines the run and what may be fixed; it replaces no run below.
 - After the build (and after QA, when QA ran), before the Reviewer.
 - Again after any fix, before the Reviewer looks at the branch again.
 - By the Integrator, immediately before drafting the PR.
@@ -34,10 +35,10 @@ Where the values come from:
 | Flag | Source |
 |---|---|
 | `--base` | The **Base Branch** in `.gsd/<slug>/spec.md`, as a plain branch name. The script compares with `origin/<base>`, after a best-effort fetch, when that ref exists, else with the local base |
-| `--test` | The `test` entry of `## Commands` in `.gsd/project-context.md`. Omit the flag when the entry is `none`, or when Auto-merge is on (`## Workflow options`, as `state-machine` defines it), because the named CI checks then run the full suite before the merge. Read the option from the file at every run, never from memory |
+| `--test` | The `test` entry of `## Commands` in `.gsd/project-context.md`. Omit the flag when the entry is `none`, or when Auto-merge is on (`## Workflow options`, as `state-machine` defines it), because the named CI checks then run the full suite before the merge. Read the option from the file at every run, never from memory. The Builder's run always omits the flag |
 | `--lint` | The `lint` entry of `## Commands`. Omit the flag only when the entry is `none` |
 | `--protected` | The **Protected files** entry of `## Conventions` in `.gsd/project-context.md`, comma-separated. Omit when there are none |
-| `--notes` | Always pass it. The script records its own findings, so no role has to restate them |
+| `--notes` | Always pass it, except in the Builder's run, which always omits the flag. The script records its own findings, so no role has to restate them |
 
 Add `--json` for a machine-readable result.
 
@@ -48,12 +49,14 @@ Add `--json` for a machine-readable result.
 | `test` - the test command exits non-zero (not run with Auto-merge on) | Fails | architect |
 | `lint` - the lint command exits non-zero | Fails | direct |
 | `skip-marker` - a skipped, focused, or pending test on a line this branch added, in a test file | Fails | qa |
-| `debug-leftover` - console output, a debugger statement, or an unresolved marker comment on a line this branch added, outside prose and data files | Fails | direct |
+| `debug-leftover` - console output, a debugger statement, or an unresolved marker comment on a line this branch added, outside prose and data files. Console output in a command-line script is allowed | Fails | direct |
 | `ai-attribution` - AI attribution in a commit message on the branch (Rule Zero of the `git-standards` skill) | Fails | user |
 | `protected-file` - CI or deploy configuration, a dependency manifest or lockfile, build configuration, or a path given with `--protected` was changed | Warning | none |
 | `branch-freshness` - the base branch has commits this branch does not | Warning | none |
 
 "A line this branch added" means a `+` line of `git diff <base-ref>...HEAD`, where the base ref is `origin/<base>` or the local base as the `--base` row says. Anything that was already there is not the branch's doing and is not flagged.
+
+A command-line script is a file whose first line starts with `#!`, or a file that a script in the `package.json` at the repository root runs directly with `node`, `tsx` or `ts-node`, both read at `HEAD`. A file such a script only imports, a file run with `--test`, and every other file are still flagged. Debugger statements and unresolved markers are flagged everywhere. A `#!` first line settles a script the gates do not recognize.
 
 ## Reading the Result
 
@@ -68,8 +71,8 @@ Add `--json` for a machine-readable result.
   `test` and `lint` failures have no location, so they are never honored or escalated: each failing run without an open finding for that check writes a new one.
 - **Exit 2:** the script was called wrongly (missing `--base`, or a base branch that exists neither on `origin` nor locally). Fix the call.
 
-With Auto-merge on, a pass says nothing about the tests, and the caller's `## History` line, pass or fail, says `full suite left to PR CI (<check names>)` with the check names from the option. No line may claim that the tests or the full suite passed in that run. This holds also when the `test` entry is `none`. With Auto-merge off, the line carries no such statement, also when `--test` was omitted because the entry is `none`.
+With Auto-merge on, a pass says nothing about the tests, and the `## History` line of the coordinator and the Integrator, pass or fail, says `full suite left to PR CI (<check names>)` with the check names from the option. The Builder's line makes no statement about the full suite. No line may claim that the tests or the full suite passed in that run. This holds also when the `test` entry is `none`. With Auto-merge off, the line carries no such statement, also when `--test` was omitted because the entry is `none`.
 
 Warnings never block. A protected-file warning for a file the plan explicitly called for needs no action. Every other warning is listed in the PR description under "Sensitive Files Changed" or mentioned to the user.
 
-The script does not fix anything, and neither do you on its behalf. Findings are resolved by the role their route names.
+The script does not fix anything, and the coordinator and the Integrator fix nothing on its behalf. Findings are resolved by the role their route names. The Builder fixes only what its Step 6 allows.
