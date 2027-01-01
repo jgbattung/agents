@@ -250,6 +250,41 @@ test('judges a file by its real path when the name contains a space or a non-ASC
   );
 });
 
+test('reports the same failures at the same lines whatever the Git diff configuration is', () => {
+  const cwd = repo({
+    'package.json': JSON.stringify({ scripts: { build: 'node "build tools.js"' } }),
+    'src/app.js': 'a\nb\nc\nd\ne\nf\n',
+  });
+  const output = `${CONSOLE_CALL}\n`;
+  write(cwd, 'build tools.js', output);
+  // Without a prefix in the diff, this path reads like the one above with Git's `b/`.
+  write(cwd, 'b/build tools.js', output);
+  // Two hunks, close enough for extra context to join them.
+  write(cwd, 'src/app.js', `a\nX\nb\nc\n${output}d\ne\nf\n`);
+  commit(cwd, 'feat: add files');
+  // Selects the `upper` driver, which does nothing until its textconv is configured.
+  write(cwd, '.git/info/attributes', '*.js diff=upper\n');
+
+  for (const [key, value] of [
+    ['diff.noprefix', 'true'],
+    ['diff.dstPrefix', 'other/'],
+    ['diff.interHunkContext', '5'],
+    ['diff.external', 'echo'],
+    ['diff.upper.textconv', 'tr a-z A-Z <'],
+  ]) {
+    git(cwd, 'config', key, value);
+    const result = gates(cwd);
+    git(cwd, 'config', '--unset', key);
+
+    assert.equal(result.status, 1, key);
+    assert.deepEqual(
+      result.failures.map((f) => `${f.check} ${f.where}`).sort(),
+      ['debug-leftover b/build tools.js:1', 'debug-leftover src/app.js:5'],
+      key,
+    );
+  }
+});
+
 test('in a test file, flags framework skip markers but not a skip call on another object', () => {
   const cwd = repo();
   write(
