@@ -43,8 +43,10 @@ const DEBUG_LEFTOVERS = [
 
 // How `package.json` scripts are read to find the files they run directly. Any doubt
 // leaves a file flagged: a false positive is visible and a `#!` line settles it, while
-// a wrong exemption hides a real leftover.
-const SHELL_TOKEN = /"(?:\\.|[^"\\])*"|'[^']*'|\\["']|&&|\|\||[;|&\r\n]|[^\S\r\n]+|[^\s;|&"'\\]+|./g;
+// a wrong exemption hides a real leftover. Comments and escaped characters are
+// recognized, so that text the shell does not run is never read as a command.
+const SHELL_TOKEN =
+  /(?<comment>(?<![^\s;|&()<>])#[^\n]*)|"(?:\\[^]|[^"\\])*"|'[^']*'|\\[\s"'\\;|&#]|&&|\|\||[;|&\r\n]|[^\S\r\n]+|[^\s;|&"'\\#]+|./g;
 const COMMAND_SEPARATOR = /^(?:&&|\|\||[;|&\r\n])$/;
 const ASSIGNMENT = /^[A-Za-z_]\w*=/;
 const NPX_OPTIONS = new Set(['-y', '--yes', '--no-install']);
@@ -115,7 +117,8 @@ function splitCommands(script) {
     if (word !== null) commands.at(-1).push(word);
     word = null;
   };
-  for (const [token] of script.matchAll(SHELL_TOKEN)) {
+  for (const { 0: token, groups } of script.matchAll(SHELL_TOKEN)) {
+    if (groups.comment) continue;
     if (COMMAND_SEPARATOR.test(token)) {
       endWord();
       commands.push([]);
