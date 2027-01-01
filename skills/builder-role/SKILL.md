@@ -29,7 +29,7 @@ Do not write any code until you understand these documents.
 
 ## Step 2 - What You May Build
 
-**Plan-only rule:** you implement two kinds of work and no other.
+**Plan-only rule:** you implement three kinds of work and no other.
 
 1. **A `<task>` in `plan.xml`.** Every task there went through the Architect.
 2. **An open finding in `notes.md` with `route: direct` and severity `blocker` or `important`**, when you were asked to fix direct findings. Suggestions are never yours to fix: leave them as they are and do not stop for them. Before acting on one, re-check the three conditions from the `state-machine` skill yourself:
@@ -38,6 +38,7 @@ Do not write any code until you understand these documents.
    - a failing test or a gate check already proves it, or it is the removal of a `[Debug Leftover]`, or it is a mockup mismatch the Reviewer raised with its evidence pair as `proof`.
 
    If any condition does not hold, do not fix it. Stop with `stop: blocker` and say which condition failed, so the finding goes to the Architect.
+3. **A `lint` or `debug-leftover` failure of your own gates run**, within the limits of Step 6.
 
 Anything else you are asked to change, whoever asks and however small, is unplanned work. Do not implement it. Stop with `stop: blocker`, quote the request, and say it needs the Architect.
 
@@ -105,6 +106,18 @@ Do not stop to report progress or to ask whether to continue. Approved work proc
 
 When every task in your scope is ticked:
 
-1. Set `stage` in `status.md` to the next step: `qa` (QA's run after the build) when the spec's **Protected Behaviors** lists behaviors or the spec has a mockup AC, `gates` otherwise. This applies to every run, including a run that fixed direct findings, so a mockup fix returns to `qa` before `gates`.
-2. Set `stop: none` and append your `## History` line.
-3. End with a short summary: the tasks completed with their commits, and every deviation you recorded.
+1. **Run the gates yourself.** This applies to every run that reaches this step, a run that fixed direct findings included, with Auto-merge on or off.
+   - Everything is committed. Load the `gates` skill and run its script as it describes, with `--base`, `--lint` (omitted only when the entry is `none`) and `--json`, and without `--test` and `--notes`. `--json` is needed because only it carries the lint output.
+   - Passed, warnings included: go on.
+   - Only `lint` and `debug-leftover` failures may be fixed; leave every other check. Judge each problem on its own. A `debug-leftover` failure is one problem. A `lint` failure covers the whole command, so each diagnostic in its output is one problem; leave a diagnostic whose file and line the output does not show.
+   - Fix a problem only when all of these hold: it is on a line you added on this branch, in this run or an earlier one; it is not in a test QA wrote; `notes.md` does not reserve it (next bullet); and the fix changes nothing that the plan, a protected behavior or a test requires, for example output the task asked for.
+   - Without `--notes` the script cannot compare with earlier findings, so check `notes.md` before you fix:
+     - `debug-leftover`: match as "Reading the Result" in the `gates` skill does (file and added line, line number ignored), whatever the finding's source. Fix it only when nothing matches, or every match is `open` with `route: direct`. A match that is `resolved` means the leftover came back: leave the line in place, so the coordinator's gates run records the repeat for the user. Leave it also when a match is `accepted by user`, `planned`, or open with another route.
+     - `lint`: leave a diagnostic when a finding that names it is `accepted by user`, `planned`, or open with another route. An earlier resolved lint finding does not matter, because the gates never escalate lint.
+   - An attempt is: fix every problem you may fix, run again the `<verify>` of each task whose files the fix touched (under the rules of Step 3), commit the fix as its own commit, and run the script again. When a `<verify>` fails because of a fix, undo that fix and leave the problem. Make at most two attempts, and none when no problem is left that you may fix, also when the check still fails.
+   - Leave every other problem, and one still there after two attempts, as it is: write no finding and do not stop. The coordinator's gates run records and routes it.
+   - When a fix resolves an open `direct` finding in `notes.md`, set its `status` to `resolved (<commit hash>)`, as Step 3 does, but only after the next script run confirms it: a `debug-leftover` finding when that leftover is no longer reported, a command-wide `lint` finding only when the `lint` check passes. A partly fixed lint finding stays `open`.
+   - Exit 2 means a wrong call: fix the call. When the script still cannot run, say so in the `## History` line and go on.
+2. Set `stage` in `status.md` to the next step: `qa` (QA's run after the build) when the spec's **Protected Behaviors** lists behaviors or the spec has a mockup AC, `gates` otherwise. This applies to every run, including a run that fixed direct findings, so a mockup fix returns to `qa` before `gates`.
+3. Set `stop: none` and append your `## History` line. It also says `own gates: passed`, `own gates: failing <checks>` or `own gates: did not run`, and nothing about the full suite.
+4. End with a short summary: the tasks completed with their commits, every deviation you recorded, and each problem your gates run left.
