@@ -378,6 +378,40 @@ test('does not exempt a file named only in script text that the shell does not r
   );
 });
 
+test('does not read a hash after an escaped character in the same word as a comment', () => {
+  const cwd = repo({
+    'package.json': JSON.stringify({
+      scripts: {
+        escapedSpace: 'echo release\\ #1 && node run/escaped-space.js',
+        escapedParenthesis: 'echo \\(#1 && node run/escaped-parenthesis.js',
+        continuedWord: 'echo a\\\n#b && node run/continued-word.js',
+        // The quote after the hash opens a quoted part, which the shell only prints.
+        quotedText: 'echo release\\ #1 "\nnode src/quoted-text.js\n"',
+        // White space after an escaped backslash ends the word, so this is a comment.
+        comment: 'echo a\\\\ # && node src/comment.js',
+      },
+    }),
+  });
+  for (const file of [
+    'run/escaped-space.js',
+    'run/escaped-parenthesis.js',
+    'run/continued-word.js',
+    'src/quoted-text.js',
+    'src/comment.js',
+  ]) {
+    write(cwd, file, `${CONSOLE_CALL}\n`);
+  }
+  commit(cwd, 'feat: add files');
+
+  const result = gates(cwd);
+
+  assert.equal(result.status, 1);
+  assert.deepEqual(
+    result.failures.map((f) => `${f.check} ${f.where}`).sort(),
+    ['debug-leftover src/comment.js:1', 'debug-leftover src/quoted-text.js:1'],
+  );
+});
+
 test('in a test file, flags framework skip markers but not a skip call on another object', () => {
   const cwd = repo();
   write(
