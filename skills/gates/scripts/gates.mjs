@@ -312,7 +312,9 @@ export function runGates({ cwd = process.cwd(), base, test, lint, protectedPaths
   }
 
   // Three dots: only what this branch added, even when the base has moved ahead.
-  const diff = git(['-c', 'core.quotePath=true', 'diff', '--unified=0', '--no-color', `${base}...HEAD`], cwd);
+  // The options fix the output format, whatever the user's Git configuration says.
+  const diff = git(['-c', 'core.quotePath=true', 'diff', '--unified=0', '--no-color', '--dst-prefix=b/',
+    '--inter-hunk-context=0', '--no-ext-diff', '--no-textconv', `${base}...HEAD`], cwd);
   const added = parseAddedLines(diff);
   const isCommandLineScript = commandLineScripts(cwd);
   for (const { file, line, text } of added) {
