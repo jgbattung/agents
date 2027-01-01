@@ -610,6 +610,81 @@ test('does not exempt a file after shell syntax that can change the directory or
   );
 });
 
+test('runs the same file for a script with or without a redirection, and never its destination', () => {
+  const cwd = repo({
+    'package.json': JSON.stringify({
+      scripts: {
+        attached: 'node run/attached.js>report.txt',
+        spaced: 'node run/spaced.js > report.txt',
+        before: 'node >report.txt run/before.js',
+        beforeRunner: '2>log node run/before-runner.js',
+        appended: 'node run/appended.js>>log 2>&1',
+        forced: 'node >|log run/forced.js',
+        duplicated: 'node >&2 run/duplicated.js',
+        input: 'node run/input.js<in.txt',
+        // The destination is not passed on, so an unknown one leaves the file known.
+        unknownDestination: 'node >"$OUT" run/unknown-destination.js',
+        nextCommand: 'echo a>log && node run/next-command.js',
+        // Digits that end a word are part of it, not a file descriptor.
+        digits: 'node run/digits.js2>log',
+        // A file named only as the destination.
+        destination: 'echo x>src/out.js',
+        runnerDestination: 'node >src/runner-out.js run/runner.js',
+        // An escaped or quoted operator is an ordinary character of the argument.
+        escaped: 'node src/escaped.js\\>log',
+        quotedDescriptor: 'node "2">log src/quoted-descriptor.js',
+        // The next word after the destination is still read: an unknown one can be the file.
+        unknownAfter: 'node >log "$FILE" src/unknown-after.js',
+        // Syntax that is not parsed.
+        descriptorHereDocument: 'cat 0<<EOF\nnode src/here-document.js\nEOF',
+        bothStreams: 'echo a &>log; node src/both-streams.js',
+      },
+    }),
+  });
+  write(cwd, 'run/attached.js', `import '../src/lib.js';\n${CONSOLE_CALL}\n`);
+  for (const file of [
+    'run/spaced.js',
+    'run/before.js',
+    'run/before-runner.js',
+    'run/appended.js',
+    'run/forced.js',
+    'run/duplicated.js',
+    'run/input.js',
+    'run/unknown-destination.js',
+    'run/next-command.js',
+    'run/digits.js2',
+    'run/runner.js',
+    'src/lib.js',
+    'src/out.js',
+    'src/runner-out.js',
+    'src/escaped.js',
+    'src/quoted-descriptor.js',
+    'src/unknown-after.js',
+    'src/here-document.js',
+    'src/both-streams.js',
+  ]) {
+    write(cwd, file, `${CONSOLE_CALL}\n`);
+  }
+  commit(cwd, 'feat: add files');
+
+  const result = gates(cwd);
+
+  assert.equal(result.status, 1);
+  assert.deepEqual(
+    result.failures.map((f) => `${f.check} ${f.where}`).sort(),
+    [
+      'debug-leftover src/both-streams.js:1',
+      'debug-leftover src/escaped.js:1',
+      'debug-leftover src/here-document.js:1',
+      'debug-leftover src/lib.js:1',
+      'debug-leftover src/out.js:1',
+      'debug-leftover src/quoted-descriptor.js:1',
+      'debug-leftover src/runner-out.js:1',
+      'debug-leftover src/unknown-after.js:1',
+    ],
+  );
+});
+
 test('in a test file, flags framework skip markers but not a skip call on another object', () => {
   const cwd = repo();
   write(
