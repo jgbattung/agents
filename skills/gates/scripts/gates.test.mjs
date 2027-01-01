@@ -685,6 +685,63 @@ test('runs the same file for a script with or without a redirection, and never i
   );
 });
 
+test('runs the same file for a script with or without the end-of-options delimiter', () => {
+  const cwd = repo({
+    'package.json': JSON.stringify({
+      scripts: {
+        node: 'node -r ./src/lib.js -- ./run/build.js',
+        tsx: 'tsx -- run/tsx.ts',
+        tsNode: 'ts-node -- run/ts-node.ts',
+        npx: 'npx -- node run/npx.js',
+        watched: 'tsx watch -- run/watched.ts',
+        // Only the word directly after the delimiter names the file.
+        argument: 'node -- run/with-argument.js src/argument.js',
+        unknownWord: 'node -- "$X" src/after-unknown.js',
+        // `watch` is a subcommand only directly after `tsx`, else it is the file.
+        watchFile: 'tsx -- watch src/after-watch.js',
+        lateWatch: 'tsx --no-cache watch src/after-late-watch.js',
+        // `inspect` starts the debugger, also after the delimiter.
+        inspect: 'node -- inspect src/inspected.js',
+      },
+    }),
+  });
+  for (const file of [
+    'run/build.js',
+    'run/tsx.ts',
+    'run/ts-node.ts',
+    'run/npx.js',
+    'run/watched.ts',
+    'run/with-argument.js',
+    'watch.js',
+    'inspect.js',
+    'src/lib.js',
+    'src/argument.js',
+    'src/after-unknown.js',
+    'src/after-watch.js',
+    'src/after-late-watch.js',
+    'src/inspected.js',
+  ]) {
+    write(cwd, file, `${CONSOLE_CALL}\n`);
+  }
+  commit(cwd, 'feat: add files');
+
+  const result = gates(cwd);
+
+  assert.equal(result.status, 1);
+  assert.deepEqual(
+    result.failures.map((f) => `${f.check} ${f.where}`).sort(),
+    [
+      'debug-leftover inspect.js:1',
+      'debug-leftover src/after-late-watch.js:1',
+      'debug-leftover src/after-unknown.js:1',
+      'debug-leftover src/after-watch.js:1',
+      'debug-leftover src/argument.js:1',
+      'debug-leftover src/inspected.js:1',
+      'debug-leftover src/lib.js:1',
+    ],
+  );
+});
+
 test('in a test file, flags framework skip markers but not a skip call on another object', () => {
   const cwd = repo();
   write(
