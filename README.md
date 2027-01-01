@@ -111,7 +111,7 @@ Git records what changed. These files record only what git cannot: what was appr
 |---|---|
 | `spec` | The `/spec` role's definition. Invoked as `/spec` (`$spec` in Codex). |
 | `architect` | The Architect's definition. Invoked as `/architect`. |
-| `coordinator` | The coordinator's definition. Invoked as `/coordinator`. |
+| `coordinator` | The coordinator's definition. Invoked as `/coordinator`. Its `scripts/wait-role.mjs` waits for a role's pane and reports one of `finished`, `working`, `needs-user`, `idle` or `gone`. |
 | `builder-role`, `qa-role`, `reviewer-role`, `integrator-role` | The Builder, QA Engineer, Reviewer, and Integrator definitions. The Claude agent of each role loads its skill; in Codex the coordinator runs it as `$builder-role` and so on. Not invoked directly in Claude (use `/builder`, `/qa`, `/reviewer`, `/integrator`). |
 
 ### Workflow
@@ -335,7 +335,7 @@ Known limits:
 
 Each new workspace then gets `.gsd` as a link to the primary checkout's folder (a junction on Windows). Removing a workspace leaves the primary folder intact.
 
-**Run a ticket.** Create a workspace for the feature in Orca, open a Claude Code terminal in it, and run `/spec <request>`. After you approve the spec, `/spec` opens the coordinator loop in a new pane to its right, which runs the tickets one at a time in that workspace. The coordinator opens each role in a pane to its right and closes that pane when the role finishes, so the tab reads `/spec` | Coordinator | current role. Each pane's Claude session is named after its role (Coordinator, Builder, QA, Reviewer, Integrator, Architect), which becomes its terminal title. Starting with `/coordinator <ticket>` for a ticket without a spec tells you to run `/spec` instead. A stop marks the workspace unread with a comment, which fires a system notification.
+**Run a ticket.** Create a workspace for the feature in Orca, open a Claude Code terminal in it, and run `/spec <request>`. After you approve the spec, `/spec` opens the coordinator loop in a new pane to its right, which runs the tickets one at a time in that workspace. The coordinator opens each role in a pane to its right and closes that pane when the role finishes, so the tab reads `/spec` | Coordinator | current role. While a role works, the coordinator tells you about every 9 minutes which role is running and for how long. Each pane's Claude session is named after its role (Coordinator, Builder, QA, Reviewer, Integrator, Architect), which becomes its terminal title. Starting with `/coordinator <ticket>` for a ticket without a spec tells you to run `/spec` instead. A stop marks the workspace unread with a comment, which fires a system notification.
 
 **The Orca UI and the three gates.**
 - **Spec approval** happens in the `/spec` pane.
