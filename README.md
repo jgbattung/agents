@@ -97,6 +97,7 @@ All state lives in a `.gsd/` folder in the project, excluded from git. Each feat
     review.md               the Reviewer's last review
     pr.md                   the PR draft awaiting your approval
   peer-reviews/<slug>.md    reviews of other developers' PRs
+  runs/                     the coordinator's run record in Orca, one per workspace
 ```
 
 Git records what changed. These files record only what git cannot: what was approved, where things stand, and what went differently. The full protocol is the `state-machine` skill.
@@ -111,7 +112,7 @@ Git records what changed. These files record only what git cannot: what was appr
 |---|---|
 | `spec` | The `/spec` role's definition. Invoked as `/spec` (`$spec` in Codex). |
 | `architect` | The Architect's definition. Invoked as `/architect`. |
-| `coordinator` | The coordinator's definition. Invoked as `/coordinator`. Its `scripts/wait-role.mjs` waits for a role's pane and reports one of `finished`, `working`, `needs-user`, `idle` or `gone`. |
+| `coordinator` | The coordinator's definition. Invoked as `/coordinator`. Its `scripts/wait-role.mjs` waits for a role's pane and reports one of `finished`, `working`, `needs-user`, `idle` or `gone`. Its `scripts/run-watch.mjs` records a run in Orca, so that one cut off by a restart is resumed. |
 | `builder-role`, `qa-role`, `reviewer-role`, `integrator-role` | The Builder, QA Engineer, Reviewer, and Integrator definitions. The Claude agent of each role loads its skill; in Codex the coordinator runs it as `$builder-role` and so on. Not invoked directly in Claude (use `/builder`, `/qa`, `/reviewer`, `/integrator`). |
 
 ### Workflow
@@ -258,7 +259,7 @@ When the spec has acceptance criteria tagged `proof: runtime`, QA's run after th
 
 ## The Loop
 
-Bare `/coordinator`, on a branch with no unfinished feature, runs tickets one at a time in the current workspace:
+Bare `/coordinator`, on a branch with no unfinished feature, runs tickets one at a time in the current workspace. `/coordinator loop` does the same, and on a branch with an unfinished feature that is not parked it runs that feature first:
 
 - **Selection:** a ticket waiting at the merge step first, then unfinished features, then `ready` tickets that have a `spec:`, in the last two cases only when every ticket in `depends:` is merged. P0 first, lowest ID next. Each ticket runs to `done`, then the next is picked. `/coordinator <ID>` still runs a single ticket.
 - **Dependencies:** a ticket waits until every dependency's PR is merged into the Base branch, and each ticket's branch starts from the fetched Base branch. A ticket that was replaced counts as merged when all its replacements are.
@@ -334,6 +335,8 @@ Known limits:
 - Workspaces created before `.gsd/` existed in the primary are fixed by the script's link step the first time a role runs in them.
 
 Each new workspace then gets `.gsd` as a link to the primary checkout's folder (a junction on Windows). Removing a workspace leaves the primary folder intact.
+
+**A run cut off by a restart resumes by itself.** When Orca or Windows restarts in the middle of a run, a new coordinator continues it in its original scope, one ticket or the loop, unless the feature waits for you or its last sign of life was more than 5 minutes before the restart. One Orca automation named `Resume coordinator: <workspace folder name>` checks every 10 minutes, and costs no model usage when it does not resume. It is removed when the run finishes or you tell the coordinator to stop. Known limit: a pane you close less than 5 minutes before a restart looks cut off and is resumed.
 
 **Run a ticket.** Create a workspace for the feature in Orca, open a Claude Code terminal in it, and run `/spec <request>`. After you approve the spec, `/spec` opens the coordinator loop in a new pane to its right, which runs the tickets one at a time in that workspace. The coordinator opens each role in a pane to its right and closes that pane when the role finishes, so the tab reads `/spec` | Coordinator | current role. While a role works, the coordinator tells you about every 9 minutes which role is running and for how long. Each pane's Claude session is named after its role (Coordinator, Builder, QA, Reviewer, Integrator, Architect), which becomes its terminal title. Starting with `/coordinator <ticket>` for a ticket without a spec tells you to run `/spec` instead. A stop marks the workspace unread with a comment, which fires a system notification.
 
