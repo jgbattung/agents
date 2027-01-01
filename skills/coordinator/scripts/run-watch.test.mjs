@@ -1,0 +1,449 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
+
+// Until the script exists, its functions answer nothing, so each test fails on its own assertion.
+const {
+  beat = () => undefined,
+  checkRun = async () => ({}),
+  parseCommand = () => ({}),
+  runWithBeats = async () => undefined,
+  startRun = async () => undefined,
+  stopRun = async () => undefined,
+} = await import('./run-watch.mjs').catch((error) => {
+  if (error.code !== 'ERR_MODULE_NOT_FOUND') throw error;
+  return {};
+});
+
+const SECOND = 1000;
+const MINUTE = 60 * SECOND;
+const ORCA_START = Date.parse('2027-01-02T06:00:00Z');
+const BRANCH = 'feature/demo';
+const STATUS = '.gsd/demo/status.md';
+const TICKET_RUN = { tool: 'claude', scope: 'ticket', ticket: 'AG-013', branch: BRANCH, status: STATUS };
+const LOOP_RUN = { ...TICKET_RUN, scope: 'loop' };
+
+const BEFORE_RESTART = { pid: 100, runtimeId: 'runtime-before' };
+const AFTER_RESTART = { pid: 200, runtimeId: 'runtime-after' };
+
+const IDLE = { state: 'done', agentWait: null, hasLivePty: true };
+const WORKING = { state: 'working', agentWait: null, hasLivePty: true };
+
+const ok = (result) => ({ id: 'id', ok: true, result });
+const failed = (code) => ({ id: 'id', ok: false, error: { code, message: code } });
+
+const statusText = ({ stage = 'build', stop = 'none' } = {}) =>
+  `# Status: demo\n\nstage: ${stage}\nstop: ${stop}\n\n## Tasks\n\n## History\n`;
+const finding = (route, status) =>
+  `### F1 - Title\n- source: qa\n- severity: blocker\n- route: ${route}\n- status: ${status}\n- detail: text\n`;
+const notesText = (...findings) => `# Notes: demo\n\n## Findings\n\n${findings.join('\n')}\n## Test Ledger\n`;
+
+/**
+ * An Orca with its automations and agents in memory (answers recorded on Orca 1.4.315).
+ * Set `app` to restart it, `faults[command]` to an envelope or an Error to make a command fail,
+ * and `onAgents` to do something while a check reads the agent list.
+ */
+function fakeOrca(workspace) {
+  const orcaPath = workspace.replaceAll('\\', '/');
+  const fake = {
+    app: BEFORE_RESTART,
+    automations: [],
+    agents: [IDLE],
+    listed: true,
+    truncated: false,
+    faults: {},
+    onAgents: () => {},
+    workspaceId: `repo::${orcaPath}`,
+    call,
+  };
+  let nextId = 1;
+
+  const option = (args, name) => {
+    const joined = args.find((arg) => arg.startsWith(`--${name}=`));
+    if (joined !== undefined) return joined.slice(name.length + 3);
+    return args.includes(`--${name}`) ? args[args.indexOf(`--${name}`) + 1] : undefined;
+  };
+  const apply = (automation, args) => {
+    const fields = {
+      name: 'name', prompt: 'prompt', provider: 'provider', precheck: 'precheck', 'extra-agent-args': 'extraAgentArgs',
+    };
+    for (const [name, field] of Object.entries(fields)) {
+      if (option(args, name) !== undefined) automation[field] = option(args, name);
+    }
+    return ok({ automation });
+  };
+  const byId = (args) => fake.automations.find(({ id }) => id === (option(args, 'id') ?? args[2]));
+
+  async function call(args) {
+    const command = args[0] === 'status' ? 'status' : args.slice(0, 2).join(' ');
+    const fault = fake.faults[command];
+    if (fault instanceof Error) throw fault;
+    if (fault) return fault;
+
+    if (command === 'status') {
+      return ok({ app: { running: true, pid: fake.app.pid }, runtime: { state: 'ready', runtimeId: fake.app.runtimeId } });
+    }
+    if (command === 'worktree ps') {
+      const worktrees = [{ path: '/elsewhere/other', worktreeId: 'repo::/elsewhere/other', agents: [WORKING] }];
+      if (fake.listed) worktrees.push({ path: orcaPath, worktreeId: fake.workspaceId, agents: fake.agents });
+      const answer = ok({ worktrees, truncated: fake.truncated });
+      await fake.onAgents();
+      return answer;
+    }
+    if (command === 'automations list') return ok({ automations: structuredClone(fake.automations) });
+    if (command === 'automations create') {
+      const workspaceId = option(args, 'workspace') === `path:${workspace}` ? fake.workspaceId : 'unknown workspace';
+      const automation = { id: `automation-${nextId++}`, workspaceId, extraAgentArgs: '' };
+      fake.automations.push(automation);
+      return apply(automation, args);
+    }
+    const automation = byId(args);
+    if (!automation) return failed('runtime_error');
+    if (command === 'automations edit') return apply(automation, args);
+    assert.equal(command, 'automations remove', `unexpected Orca command: ${command}`);
+    fake.automations.splice(fake.automations.indexOf(automation), 1);
+    return ok({ removed: true });
+  }
+  return fake;
+}
+
+/** A temporary workspace with a feature folder and a fake Orca. No run is recorded yet. */
+function workspaceWithFeature(t) {
+  const workspace = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'run-watch-')));
+  t.after(() => fs.rmSync(workspace, { recursive: true, force: true }));
+  const write = (file, text) => fs.writeFileSync(path.join(workspace, file), text);
+  fs.mkdirSync(path.join(workspace, '.gsd', 'demo'), { recursive: true });
+  write(STATUS, statusText());
+  write('.gsd/demo/notes.md', notesText());
+
+  const orca = fakeOrca(workspace);
+  const runs = path.join(workspace, '.gsd', 'runs');
+  const runFile = (extension) => path.join(runs, `${path.basename(workspace)}.${extension}`);
+  return {
+    workspace,
+    write,
+    orca,
+    recordFile: runFile('json'),
+    beatFile: runFile('beat'),
+    start: (run, at = ORCA_START - MINUTE) => startRun({ workspace, ...run, orca: orca.call, now: () => at }),
+    beat: (at) => beat({ workspace, now: () => at }),
+    check: (given = {}) =>
+      checkRun({
+        workspace,
+        orca: orca.call,
+        orcaStartedAt: async (pid) => {
+          assert.equal(pid, orca.app.pid);
+          return ORCA_START;
+        },
+        currentBranch: () => BRANCH,
+        ...given,
+      }),
+    stop: () => stopRun({ workspace, orca: orca.call }),
+    /** The name and text of every run file. */
+    runFiles: () =>
+      fs.existsSync(runs)
+        ? Object.fromEntries(fs.readdirSync(runs).map((name) => [name, fs.readFileSync(path.join(runs, name), 'utf8')]))
+        : {},
+  };
+}
+
+/** A run whose last sign of life was at `at`, cut off by an Orca restart at ORCA_START. */
+async function cutOffRun(t, { run = TICKET_RUN, at = ORCA_START - MINUTE } = {}) {
+  const env = workspaceWithFeature(t);
+  await env.start(run, at);
+  env.orca.app = AFTER_RESTART;
+  return env;
+}
+
+async function until(condition, message) {
+  const deadline = Date.now() + 10 * SECOND;
+  while (!condition()) {
+    assert.ok(Date.now() < deadline, message);
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+}
+
+test('a run cut off by an Orca restart is resumed, for one ticket and for the loop', async (t) => {
+  for (const run of [TICKET_RUN, LOOP_RUN]) {
+    const env = await cutOffRun(t, { run });
+
+    assert.equal((await env.check()).resume, true, run.scope);
+  }
+});
+
+test('nothing that is not a reason against it keeps a cut-off run from being resumed', async (t) => {
+  const cases = {
+    'a sign of life exactly 5 minutes before the start': { at: ORCA_START - 5 * MINUTE },
+    'only the process ID is new': { change: ({ orca }) => (orca.app = { ...BEFORE_RESTART, pid: 200 }) },
+    'only the runtime ID is new': { change: ({ orca }) => (orca.app = { ...BEFORE_RESTART, runtimeId: 'new' }) },
+    'no notes file yet': { change: ({ workspace }) => fs.rmSync(path.join(workspace, '.gsd/demo/notes.md')) },
+    'findings that do not wait for the user': {
+      change: ({ write }) =>
+        write('.gsd/demo/notes.md', notesText(finding('user', 'accepted by user'), finding('architect', 'open'))),
+    },
+    'the row of an agent that died in the restart': {
+      change: ({ orca }) => (orca.agents = [{ state: 'working', agentWait: null }]),
+    },
+  };
+  for (const [name, { at, change = () => {} }] of Object.entries(cases)) {
+    const env = await cutOffRun(t, { at });
+    change(env);
+
+    assert.equal((await env.check()).resume, true, name);
+  }
+});
+
+test('any one failed or unreadable condition means no resume, and uses nothing up', async (t) => {
+  const unreadable = () => {
+    throw new Error('cannot be read');
+  };
+  const cases = {
+    'the run was ended, though its automation could not be removed': {
+      change: async ({ orca, stop }) => {
+        orca.faults['automations remove'] = failed('runtime_error');
+        await Promise.resolve(stop()).catch(() => {});
+      },
+    },
+    'the record is not JSON': { change: ({ recordFile }) => fs.writeFileSync(recordFile, '{') },
+    'the record is of another workspace': {
+      change: ({ recordFile }) => {
+        const record = JSON.parse(fs.readFileSync(recordFile, 'utf8'));
+        fs.writeFileSync(recordFile, JSON.stringify({ ...record, workspace: path.resolve('/elsewhere/other') }));
+      },
+    },
+    'the record has no feature yet': { run: { tool: 'claude', scope: 'loop' } },
+    'Orca did not restart': { change: ({ orca }) => (orca.app = BEFORE_RESTART) },
+    'Orca gives no answer': { change: ({ orca }) => (orca.faults.status = new Error('no output')) },
+    'Orca answers with an error': { change: ({ orca }) => (orca.faults.status = failed('runtime_unavailable')) },
+    'the last sign of life is too old': { at: ORCA_START - 5 * MINUTE - SECOND },
+    'a sign of life came after the start': { at: ORCA_START + SECOND },
+    'there is no sign of life': { change: ({ beatFile }) => fs.rmSync(beatFile) },
+    'the sign of life is not a time': { change: ({ beatFile }) => fs.writeFileSync(beatFile, 'soon') },
+    'the start time of Orca cannot be read': { given: { orcaStartedAt: unreadable } },
+    'the start time of Orca is not a time': { given: { orcaStartedAt: () => NaN } },
+    'another branch is checked out': { given: { currentBranch: () => 'feature/other' } },
+    'the branch cannot be read': { given: { currentBranch: unreadable } },
+    'the feature is done': { change: ({ write }) => write(STATUS, statusText({ stage: 'done' })) },
+    'the feature has no stage': { change: ({ write }) => write(STATUS, statusText({ stage: '' })) },
+    'the feature has an open stop': { change: ({ write }) => write(STATUS, statusText({ stop: 'blocker' })) },
+    'the status file is gone': { change: ({ workspace }) => fs.rmSync(path.join(workspace, STATUS)) },
+    'a finding waits for the user': {
+      change: ({ write }) =>
+        write('.gsd/demo/notes.md', notesText(finding('architect', 'resolved (abc1234)'), finding('user', 'open'))),
+    },
+    'the notes cannot be read': {
+      change: ({ workspace }) => {
+        fs.rmSync(path.join(workspace, '.gsd/demo/notes.md'));
+        fs.mkdirSync(path.join(workspace, '.gsd/demo/notes.md'));
+      },
+    },
+    'an agent works': { change: ({ orca }) => (orca.agents = [IDLE, WORKING]) },
+    'an agent waits': { change: ({ orca }) => (orca.agents = [{ ...IDLE, state: 'waiting' }]) },
+    'an agent asks a question': { change: ({ orca }) => (orca.agents = [{ ...IDLE, agentWait: { source: 'hook' } }]) },
+    'the agent list is cut': { change: ({ orca }) => (orca.truncated = true) },
+    'the agent list lacks this workspace': { change: ({ orca }) => (orca.listed = false) },
+    'the agent list fails': { change: ({ orca }) => (orca.faults['worktree ps'] = failed('runtime_unavailable')) },
+  };
+  for (const [name, { run, at, change = () => {}, given }] of Object.entries(cases)) {
+    const env = await cutOffRun(t, { run, at });
+    assert.ok(fs.existsSync(env.recordFile), 'the run is recorded');
+    await change(env);
+    const before = env.runFiles();
+
+    assert.equal((await env.check(given)).resume, false, name);
+    assert.deepEqual(env.runFiles(), before, name);
+  }
+});
+
+test('one Orca restart is resumed once, also after another sign of life, and the next restart once again', async (t) => {
+  const env = await cutOffRun(t);
+
+  assert.equal((await env.check()).resume, true);
+  assert.equal((await env.check()).resume, false);
+  // Inside the 5 minutes, so that only the used restart speaks against it.
+  env.beat(ORCA_START - 30 * SECOND);
+  assert.equal((await env.check()).resume, false);
+
+  env.orca.app = { pid: 300, runtimeId: 'runtime-later' };
+  assert.equal((await env.check()).resume, true);
+  assert.equal((await env.check()).resume, false);
+});
+
+test('of two checks at the same moment exactly one resumes', async (t) => {
+  const env = await cutOffRun(t);
+  let release;
+  const bothArrived = new Promise((resolve) => (release = resolve));
+  let arrived = 0;
+  env.orca.onAgents = () => {
+    arrived += 1;
+    if (arrived === 2) release();
+    return bothArrived;
+  };
+
+  const answers = await Promise.all([env.check(), env.check()]);
+
+  assert.deepEqual(answers.map(({ resume }) => resume).sort(), [false, true]);
+  assert.equal((await env.check()).resume, false);
+});
+
+test('a restart that cannot be claimed is not resumed', async (t) => {
+  const env = await cutOffRun(t);
+  // Too long for a file name on every system.
+  env.orca.app = { pid: 200, runtimeId: 'r'.repeat(300) };
+
+  assert.equal((await env.check()).resume, false);
+});
+
+test('a run that is ended, updated or alive again while the check runs is not resumed', async (t) => {
+  const changes = {
+    ended: (env) => env.stop(),
+    updated: async (env) => {
+      env.orca.app = BEFORE_RESTART;
+      await env.start(LOOP_RUN);
+      env.orca.app = AFTER_RESTART;
+    },
+    alive: (env) => env.beat(ORCA_START - 30 * SECOND),
+  };
+  for (const [name, change] of Object.entries(changes)) {
+    const env = await cutOffRun(t);
+    env.orca.onAgents = () => change(env);
+
+    assert.equal((await env.check()).resume, false, name);
+  }
+});
+
+test('a command under beats gives a sign of life at once, every 30 seconds and at its end, then none', async (t) => {
+  const env = workspaceWithFeature(t);
+  let clock = ORCA_START;
+  await env.start(TICKET_RUN, clock);
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
+  const lastBeat = () => (fs.existsSync(env.beatFile) ? Date.parse(fs.readFileSync(env.beatFile, 'utf8')) : null);
+  const started = path.join(env.workspace, 'started');
+  const go = path.join(env.workspace, 'go');
+  const script = `
+    const fs = require('node:fs');
+    const [, started, go] = process.argv;
+    fs.writeFileSync(started, '');
+    setInterval(() => fs.existsSync(go) && process.exit(7), 10);
+    setTimeout(() => process.exit(1), 30000);`;
+
+  clock += SECOND;
+  const run = runWithBeats({
+    workspace: env.workspace,
+    command: process.execPath,
+    args: ['-e', script, started, go],
+    now: () => clock,
+  });
+  await until(() => lastBeat() === clock, 'no sign of life at once');
+  await until(() => fs.existsSync(started), 'the command did not start');
+  for (let i = 0; i < 2; i += 1) {
+    clock += 30 * SECOND;
+    t.mock.timers.tick(30 * SECOND);
+    await until(() => lastBeat() === clock, 'no sign of life after 30 seconds');
+  }
+  clock += SECOND;
+  const end = clock;
+  fs.writeFileSync(go, '');
+
+  assert.equal(await run, 7);
+  assert.equal(lastBeat(), end);
+  clock += 2 * MINUTE;
+  t.mock.timers.tick(2 * MINUTE);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(lastBeat(), end);
+});
+
+test('without a recorded run, beats create nothing and the command still runs', async (t) => {
+  const env = workspaceWithFeature(t);
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
+
+  assert.equal(env.beat(ORCA_START), false);
+  const exitCode = await runWithBeats({
+    workspace: env.workspace,
+    command: process.execPath,
+    args: ['-e', 'process.exit(3)'],
+    now: () => ORCA_START,
+  });
+  assert.equal(exitCode, 3);
+  assert.deepEqual(env.runFiles(), {});
+});
+
+test('starting again updates the scope of the one automation and the record, and leaves others alone', async (t) => {
+  const env = workspaceWithFeature(t);
+  const name = `Resume coordinator: ${path.basename(env.workspace)}`;
+  const others = [
+    { id: 'other-name', name: 'Daily review', workspaceId: env.orca.workspaceId },
+    { id: 'other-workspace', name, workspaceId: `repo::/elsewhere/${path.basename(env.workspace)}` },
+  ];
+  env.orca.automations.push(...structuredClone(others));
+  const own = () => env.orca.automations.filter(({ id }) => !others.some((other) => other.id === id));
+
+  const scopes = [
+    [TICKET_RUN, '/coordinator AG-013'],
+    [LOOP_RUN, '/coordinator loop'],
+    [{ tool: 'claude', scope: 'ticket', branch: BRANCH, status: STATUS }, '/coordinator'],
+    [{ ...LOOP_RUN, tool: 'codex' }, '$coordinator loop'],
+  ];
+  const ids = new Set();
+  for (const [run, prompt] of scopes) {
+    await env.start(run);
+
+    assert.deepEqual(own().map((automation) => [automation.name, automation.prompt, automation.provider]), [
+      [name, prompt, run.tool],
+    ]);
+    const [{ id, precheck, workspaceId }] = own();
+    assert.equal(workspaceId, env.orca.workspaceId);
+    assert.match(precheck, /^"[^"]+" "[^"]+run-watch\.mjs" check$/);
+    ids.add(id);
+    const record = JSON.parse(fs.readFileSync(env.recordFile, 'utf8'));
+    assert.deepEqual(
+      [record.scope, record.ticket, record.branch, record.status, record.orca, record.automationId],
+      [run.scope, run.ticket ?? null, BRANCH, STATUS, BEFORE_RESTART, id],
+    );
+  }
+  assert.equal(ids.size, 1);
+
+  // Copies left by anything else are removed.
+  env.orca.automations.push({ ...own()[0], id: 'copy' });
+  await env.start(TICKET_RUN);
+  assert.equal(own().length, 1);
+  assert.deepEqual(env.orca.automations.filter(({ id }) => id.startsWith('other-')), others);
+});
+
+test('a start that fails leaves no record, also not the earlier one', async (t) => {
+  for (const command of ['status', 'automations list', 'automations edit', 'automations create']) {
+    for (const fault of [new Error('no output'), failed('runtime_error')]) {
+      const env = workspaceWithFeature(t);
+      await env.start(TICKET_RUN);
+      assert.ok(fs.existsSync(env.recordFile), 'the first start is recorded');
+      if (command === 'automations create') env.orca.automations = [];
+      env.orca.faults[command] = fault;
+
+      await assert.rejects(async () => env.start(LOOP_RUN), command);
+      assert.equal(fs.existsSync(env.recordFile), false, command);
+    }
+  }
+});
+
+test('the arguments of a Codex coordinator reach the automation whole, on create and on edit', async (t) => {
+  const env = workspaceWithFeature(t);
+  const startWith = async (...argv) => {
+    const parsed = parseCommand(['start', ...argv, '--branch', BRANCH, '--status', STATUS]);
+    await env.start({ ...parsed, ...parsed.options });
+    return env.orca.automations.map(({ provider, prompt, extraAgentArgs }) => [provider, prompt, extraAgentArgs]);
+  };
+  const codex = (effort) => `-m gpt-6.2-astra -c model_reasoning_effort=${effort}`;
+
+  assert.deepEqual(
+    await startWith('--tool', 'codex', '--scope', 'loop', `--agent-args=${codex('medium')}`),
+    [['codex', '$coordinator loop', codex('medium')]],
+  );
+  assert.deepEqual(
+    await startWith('--tool', 'codex', '--scope', 'ticket', '--ticket', 'AG-013', `--agent-args=${codex('high')}`),
+    [['codex', '$coordinator AG-013', codex('high')]],
+  );
+  // A later Claude coordinator must not inherit them.
+  assert.deepEqual(await startWith('--tool', 'claude', '--scope', 'loop'), [['claude', '/coordinator loop', '']]);
+});

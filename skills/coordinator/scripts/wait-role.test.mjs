@@ -41,12 +41,14 @@ const AGENT_ROWS = {
  * - cost: the seconds each Orca command takes. A wait on a busy pane takes this on top of its own
  *   --timeout-ms. A call that needs more than its process limit is killed there and throws.
  * - fault(command, t): an envelope to return instead, or an Error to throw.
+ * - beat(): what a sign of life does besides being noted in `beats`, the seconds at which it came.
  */
-async function wait({ pane, statusText, baseline = BEFORE, cost = {}, fault = () => undefined }) {
+async function wait({ pane, statusText, baseline = BEFORE, cost = {}, fault = () => undefined, beat = () => {} }) {
   const start = 1_700_000_000_000;
   let clock = start;
   const seconds = () => (clock - start) / 1000;
   const calls = [];
+  const beats = [];
 
   const orcaLimit = (args) => Number(args[args.indexOf('--timeout-ms') + 1]);
 
@@ -99,13 +101,17 @@ async function wait({ pane, statusText, baseline = BEFORE, cost = {}, fault = ()
       assert.equal(file, STATUS_PATH);
       return statusText(seconds());
     },
+    beat: () => {
+      beats.push(seconds());
+      return beat();
+    },
     now: () => clock,
     sleep: async (ms) => {
       clock += ms;
       assert.ok(seconds() < 3600, 'the wait never ends');
     },
   });
-  return { result, calls, seconds: seconds() };
+  return { result, calls, beats, seconds: seconds() };
 }
 
 function assertOutcome({ result }, outcome, paneState) {
@@ -258,5 +264,55 @@ test('a failed Orca call never ends the wait: it goes on to the next outcome tha
     const gone = await wait({ pane: (t) => (t < 60 ? 'idle' : 'closed'), statusText: () => AFTER, fault });
     assertOutcome(gone, 'gone', 'gone');
     assertElapsed(gone, 60, 70);
+  }
+});
+
+test('repeated waits on a busy pane with a slow Orca give a sign of life at least once a minute', async () => {
+  const slow = { 'terminal list': 9, 'worktree ps': 9, 'terminal wait': 4 };
+  const waits = [];
+  for (let i = 0; i < 2; i += 1) waits.push(await wait({ pane: () => 'working', statusText: () => BEFORE, cost: slow }));
+
+  const [first, second] = waits;
+  assert.deepEqual([first.result.outcome, second.result.outcome], ['working', 'working']);
+  // The second wait starts at the moment the first one returned.
+  const times = [...first.beats, ...second.beats.map((t) => first.seconds + t), first.seconds + second.seconds];
+  const gaps = times.slice(1).map((t, i) => t - times[i]);
+  assert.ok(first.beats[0] <= 60, `first sign of life at ${first.beats[0]}s`);
+  assert.ok(Math.max(...gaps) <= 60, `${Math.max(...gaps)}s without a sign of life`);
+});
+
+test('a wait that ends because the role finished or went idle gives a sign of life with its last reading', async () => {
+  const ends = { finished: () => AFTER, idle: () => BEFORE };
+  for (const [outcome, statusText] of Object.entries(ends)) {
+    const run = await wait({ pane: () => 'idle', statusText });
+
+    assertOutcome(run, outcome, 'idle');
+    assert.equal(run.beats.at(-1), run.seconds);
+  }
+});
+
+test('a wait gives no sign of life once the agent waits for the user or its pane is gone', async () => {
+  const ends = { waiting: 'needs-user', closed: 'gone', exited: 'gone', terminal_exited: 'gone' };
+  for (const [state, outcome] of Object.entries(ends)) {
+    const run = await wait({ pane: (t) => (t < 60 ? 'working' : state), statusText: () => BEFORE });
+
+    assert.equal(run.result.outcome, outcome);
+    assert.ok(run.beats.length > 0, 'no sign of life while the agent worked');
+    assert.deepEqual(run.beats.filter((t) => t >= 60), [], state);
+  }
+});
+
+test('a sign of life that fails does not change the outcome of the wait', async () => {
+  const failures = [
+    () => {
+      throw new Error('disk full');
+    },
+    () => Promise.reject(new Error('disk full')),
+  ];
+  for (const beat of failures) {
+    const run = await wait({ pane: (t) => (t < 60 ? 'working' : 'idle'), statusText: () => AFTER, beat });
+
+    assert.ok(run.beats.length > 1, 'no sign of life was tried again');
+    assertOutcome(run, 'finished', 'idle');
   }
 });
