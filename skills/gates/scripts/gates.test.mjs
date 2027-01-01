@@ -328,6 +328,56 @@ test('after a rename, flags only new leftovers whatever the Git rename settings 
   }
 });
 
+test('does not exempt a file named only in script text that the shell does not run', () => {
+  const cwd = repo({
+    'package.json': JSON.stringify({
+      scripts: {
+        comment: 'node run/first.js # && node src/comment.js',
+        // A comment ends with its line, and a quote in it opens nothing.
+        nextLine: "eslint . # it's done\nnode run/next-line.js",
+        quotedHash: 'eslint "#" && node run/quoted-hash.js',
+        innerHash: 'eslint a#b && node run/inner-hash.js',
+        quotedSeparator: 'eslint "; node src/quoted-separator.js "',
+        escapedSeparator: 'eslint \\; node src/escaped-separator.js',
+        escapedLineEnd: 'eslint \\\nnode src/escaped-line-end.js',
+        // The quote after an escaped backslash opens a quoted part.
+        escapedBackslash: 'eslint \\\\" ; node src/escaped-backslash.js "',
+        quotedLineEnd: 'eslint "a\\\n; node src/quoted-line-end.js "',
+      },
+    }),
+  });
+  for (const file of [
+    'run/first.js',
+    'run/next-line.js',
+    'run/quoted-hash.js',
+    'run/inner-hash.js',
+    'src/comment.js',
+    'src/quoted-separator.js',
+    'src/escaped-separator.js',
+    'src/escaped-line-end.js',
+    'src/escaped-backslash.js',
+    'src/quoted-line-end.js',
+  ]) {
+    write(cwd, file, `${CONSOLE_CALL}\n`);
+  }
+  commit(cwd, 'feat: add files');
+
+  const result = gates(cwd);
+
+  assert.equal(result.status, 1);
+  assert.deepEqual(
+    result.failures.map((f) => `${f.check} ${f.where}`).sort(),
+    [
+      'debug-leftover src/comment.js:1',
+      'debug-leftover src/escaped-backslash.js:1',
+      'debug-leftover src/escaped-line-end.js:1',
+      'debug-leftover src/escaped-separator.js:1',
+      'debug-leftover src/quoted-line-end.js:1',
+      'debug-leftover src/quoted-separator.js:1',
+    ],
+  );
+});
+
 test('in a test file, flags framework skip markers but not a skip call on another object', () => {
   const cwd = repo();
   write(
