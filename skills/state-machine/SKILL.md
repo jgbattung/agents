@@ -143,7 +143,7 @@ Rules:
 | `## Deviations` | Builder | Where the build departed from the plan, and why |
 | `## Findings` | QA Engineer, Reviewer, gates script, the coordinator at `stage: merge`, and the Architect for review feedback from people | One entry per finding, in the format of Section 8 |
 | `## Test Ledger` | QA Engineer | Each test, the behavior it protects, its reason, and its failure statement |
-| `## Verification` | QA Engineer | Each `proof: runtime` AC, pass or fail, and its evidence file in `evidence/`; a mockup AC records `captured` with its evidence files, or a capture failure |
+| `## Verification` | QA Engineer | Each `proof: runtime` AC, pass or fail, and its evidence file in `evidence/`; a mockup AC records `captured` with its evidence files, or a capture failure; with Auto-merge on, also the commit it was checked at |
 | `## Not Tested` | QA Engineer | Behaviors deliberately not tested or left as manual checks, with reasons |
 
 Write an entry only when there is something to record. A build that followed the plan leaves `## Deviations` empty.
