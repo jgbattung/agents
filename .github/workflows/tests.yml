@@ -1,0 +1,20 @@
+name: Tests
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  tests:
+    name: Tests
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - run: node --test "scripts/*.test.mjs" "skills/*/scripts/*.test.mjs"
+        env:
+          # The runner's default temp path is a short (8.3) one, which breaks the path comparisons in the tests.
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
