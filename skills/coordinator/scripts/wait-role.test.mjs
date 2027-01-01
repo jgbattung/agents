@@ -1,11 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-
-// Until the script exists, a wait returns no outcome, so each test fails on its own assertion.
-const { countHistory = () => 0, waitForRole = async () => ({}) } = await import('./wait-role.mjs').catch((error) => {
-  if (error.code !== 'ERR_MODULE_NOT_FOUND') throw error;
-  return {};
-});
+import { countHistory, waitForRole } from './wait-role.mjs';
 
 const PANE = 'term_11111111-1111-1111-1111-111111111111';
 const OTHER_PANE = 'term_22222222-2222-2222-2222-222222222222';
@@ -242,6 +237,7 @@ test('a failed Orca call never ends the wait: it goes on to the next outcome tha
     ['terminal list', ok({ terminals: [], truncated: true })],
     ['worktree ps', new Error('no output')],
     ['worktree ps', failed('runtime_unavailable')],
+    ['worktree ps', ok({ worktrees: [], truncated: true })],
     ['terminal wait', new Error('no output')],
     ['terminal wait', failed('runtime_unavailable')],
   ];
