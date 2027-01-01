@@ -44,9 +44,11 @@ const DEBUG_LEFTOVERS = [
 // How `package.json` scripts are read to find the files they run directly. Any doubt
 // leaves a file flagged: a false positive is visible and a `#!` line settles it, while
 // a wrong exemption hides a real leftover. Comments and escaped characters are
-// recognized, so that text the shell does not run is never read as a command.
+// recognized, so that text the shell does not run is never read as a command. A word is
+// matched as a whole, so a `#` inside it, also after an escaped character, starts no comment.
 const SHELL_TOKEN =
-  /(?<comment>(?<![^\s;|&()<>])#[^\n]*)|"(?:\\[^]|[^"\\])*"|'[^']*'|\\[\s"'\\;|&#]|&&|\|\||[;|&\r\n]|[^\S\r\n]+|[^\s;|&"'\\#]+|./g;
+  /(?<skipped>#[^\n]*|\\\n)|(?:"(?:\\[^]|[^"\\])*"|'[^']*'|\\[^]|[^\s;|&()<>"'\\])+|&&|\|\||[;|&\r\n]|[^\S\r\n]+|./g;
+const QUOTED_OR_CONTINUED = /"((?:\\[^]|[^"\\])*)"|'([^']*)'|\\\n|(\\[^])/g;
 const COMMAND_SEPARATOR = /^(?:&&|\|\||[;|&\r\n])$/;
 const ASSIGNMENT = /^[A-Za-z_]\w*=/;
 const NPX_OPTIONS = new Set(['-y', '--yes', '--no-install']);
@@ -118,14 +120,14 @@ function splitCommands(script) {
     word = null;
   };
   for (const { 0: token, groups } of script.matchAll(SHELL_TOKEN)) {
-    if (groups.comment) continue;
+    if (groups.skipped) continue;
     if (COMMAND_SEPARATOR.test(token)) {
       endWord();
       commands.push([]);
     } else if (/^\s+$/.test(token)) {
       endWord();
     } else {
-      word = (word ?? '') + (/^(["']).*\1$/s.test(token) ? token.slice(1, -1) : token);
+      word = (word ?? '') + token.replace(QUOTED_OR_CONTINUED, '$1$2$3');
     }
   }
   endWord();
