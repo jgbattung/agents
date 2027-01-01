@@ -470,6 +470,62 @@ test('reads a file path in a script as the shell passes it to the runner', () =>
   );
 });
 
+test('does not exempt a file when unknown text or a directory change can make the shell run another one', () => {
+  const cwd = repo({
+    'package.json': JSON.stringify({
+      scripts: {
+        unknownFolder: 'node "$OUT_DIR/../build.js"',
+        literalFolder: 'node tools/bin/../literal.js',
+        // Unknown text can be empty, or several words, so the next word may not be the file that runs.
+        optionValue: 'node -r $HOOK src/option-value.js',
+        joinedValue: 'node --title=$T src/joined-value.js',
+        runnerArgument: 'cross-env A=$B node src/runner-argument.js',
+        groupedChange: '{ cd sub && node src/grouped-change.js; }',
+        negatedChange: '! cd sub; node src/negated-change.js',
+        unknownCommand: '$GO sub; node src/unknown-command.js',
+        // The shell never splits an assignment, and words after the file do not change it.
+        assignment: 'A=$B node run/assignment.js',
+        scriptArgument: 'node run/script-argument.js --port $PORT',
+      },
+    }),
+  });
+  for (const file of [
+    'build.js',
+    'tools/build.js',
+    'literal.js',
+    'tools/literal.js',
+    'src/option-value.js',
+    'src/joined-value.js',
+    'src/runner-argument.js',
+    'src/grouped-change.js',
+    'src/negated-change.js',
+    'src/unknown-command.js',
+    'run/assignment.js',
+    'run/script-argument.js',
+  ]) {
+    write(cwd, file, `${CONSOLE_CALL}\n`);
+  }
+  commit(cwd, 'feat: add files');
+
+  const result = gates(cwd);
+
+  assert.equal(result.status, 1);
+  assert.deepEqual(
+    result.failures.map((f) => `${f.check} ${f.where}`).sort(),
+    [
+      'debug-leftover build.js:1',
+      'debug-leftover literal.js:1',
+      'debug-leftover src/grouped-change.js:1',
+      'debug-leftover src/joined-value.js:1',
+      'debug-leftover src/negated-change.js:1',
+      'debug-leftover src/option-value.js:1',
+      'debug-leftover src/runner-argument.js:1',
+      'debug-leftover src/unknown-command.js:1',
+      'debug-leftover tools/build.js:1',
+    ],
+  );
+});
+
 test('in a test file, flags framework skip markers but not a skip call on another object', () => {
   const cwd = repo();
   write(
