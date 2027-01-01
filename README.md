@@ -120,7 +120,7 @@ Git records what changed. These files record only what git cannot: what was appr
 |---|---|
 | `state-machine` | The `.gsd/` layout, the status and notes files, finding routes, and the stop protocol. Loaded by every role. |
 | `gates` | The mechanical checks as a script: test and lint commands, skip markers and debug leftovers on added lines, AI attribution in commits, protected files, branch freshness. With Auto-merge on the test command is skipped. Compares the branch with the freshly fetched base when there is an `origin`. |
-| `testing-standards` | What earns a test, what never does, how strong a test must be, and how tests are pruned and judged. |
+| `testing-standards` | What earns a test, what never does, how strong a test must be, how tests are pruned and judged, and which tests run locally and which are left to CI. |
 | `review` | The code quality review the Reviewer applies. Also usable on demand. |
 | `git-standards` | Commit message format and the no-AI-attribution rule. |
 | `backlog-protocol`, `backlog-list`, `roadmap-generator` | The `backlog/` folder format, listing, and roadmap. Used when the Backlog option is on. |
@@ -133,7 +133,7 @@ Git records what changed. These files record only what git cannot: what was appr
 |---|---|
 | **Visual alignment** | For UI work, `/spec` runs a `lavish` review round with a proposed mockup for each surface that is not a small addition, and records the approved mockups in `.gsd/specs/<spec-slug>/` and in the spec's Visual decisions. The Reviewer's Plan Mode checks the spec's Visual decisions and small-addition exceptions against the definition in `lavish/spec-questions.md`. |
 | **Backlog** | The `backlog/` folder, `roadmap-generator`, and the Notion mirror. `/spec` turns it on, because it writes tickets there. The coordinator accepts a ticket ID or `next`, and the Integrator closes the item when its PR opens. |
-| **Auto-merge** | The coordinator merges each PR after the named CI checks pass. Written `- Auto-merge: on (checks: <name>; <name>) \| off`, off by default. It needs a CI check that runs the full test suite on PRs into the Base branch. The full suite is then left to those checks: QA runs only the related tests (the full test command when it cannot select them), and the gates run without the test command. |
+| **Auto-merge** | The coordinator merges each PR after the named CI checks pass. Written `- Auto-merge: on (checks: <name>; <name>) \| off`, off by default. It needs a CI check that runs the full test suite on PRs into the Base branch. The full suite is then left to those checks: the Architect plans, and the Builder and QA run, only the related tests, affected end-to-end tests included (only QA uses the full test command, when the test runner cannot select tests at all), and the gates run without the test command. |
 
 ### On demand
 
