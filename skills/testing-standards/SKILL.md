@@ -1,6 +1,6 @@
 ---
 name: testing-standards
-description: Defines what earns a test, what never does, how strong a test must be, and how tests are pruned and judged. Loaded explicitly by the QA Engineer (who writes tests), the Architect (who lists protected behaviors), and the review skill and Reviewer (who judge tests).
+description: Defines what earns a test, what never does, how strong a test must be, how tests are pruned and judged, and which tests run locally. Loaded explicitly by the QA Engineer (who writes tests), the Architect (who lists protected behaviors and writes each task's check), the Builder (who runs the tests of its tasks), and the review skill and Reviewer (who judge tests).
 user-invocable: false
 ---
 
@@ -78,3 +78,30 @@ When reviewing a diff that adds, changes, or removes tests, ask of each test:
 Also ask of the change: is there a behavior it adds or alters that no test would catch breaking?
 
 In the workflow's own self-review (the review skill), a test that protects nothing carries the same weight as a missing test. The Reviewer agent, reviewing someone else's PR, applies its own blocking rules: there a missing test can block, and a test that protects nothing is a suggestion.
+
+## 8. Which Tests to Run
+Used by the Architect when it writes a task, by the Builder and by the QA Engineer. Read the Auto-merge option (`## Workflow options`, as the `state-machine` skill defines it) at the start of the run.
+
+- **Off:** this section does not apply. Each role follows its own definition.
+- **On:** the named CI checks run the full suite before the merge, so the full test command, a whole end-to-end suite and an upgrade check (a test of moving from an older version to the new one) are left to CI. Locally, only the **related tests** run.
+
+**Related tests.** "The change" is the whole feature for QA, and the current task for the Architect and the Builder.
+1. Every test file the change added or changed. For QA: `git diff --name-only <base-ref>...HEAD` plus uncommitted files, with the base ref as `state-machine` Section 3 defines it.
+2. Every test that protects a listed Protected Behavior, existing ones included. For a task: the behaviors that task implements.
+3. Every test named by a finding in `notes.md`, whatever its status, including tests named in the failing CI output of a `source: coordinator` finding. For a task: the finding it resolves.
+4. The existing tests that cover the files the change touched, deleted files included, found with the runner's own related-files option when it has one, else by searching the tests for uses of the changed code. This includes the affected end-to-end tests: those that go through a screen, route or flow the change touched. A shared configuration or setup file does not make every test that loads it related: item 5 decides for such a file.
+5. When the change touches shared configuration or test setup: at least one existing test from each test configuration it affects (for example the unit configuration and the end-to-end configuration). A test already in the set counts. A configuration with no tests, or with upgrade checks only, gives none.
+
+**Limits on the set.** These win over every item of the list above, whichever item selects the test. They limit the related tests only: when the QA Engineer runs the full test command because the runner cannot select tests, nothing is taken out of that run or its results.
+- **Every role:** an upgrade check is never a related test, even when the change edits it, it protects a listed behavior, or a finding names it. It is left to CI.
+- **A file that cannot be split:** the runner can select the file but not the tests in it, and the file holds an upgrade check next to a related test. This is not "the runner cannot select tests": every other related file still runs as usual, and the full test command stays out.
+  - The Architect and the Builder leave the whole file out. An implementation check stands in for its related tests, next to the other related tests that do run. The file goes to QA, when it runs, and to CI.
+  - QA runs the whole file, because no required test may be dropped. The upgrade check then runs with it, and its result counts like that of every other test in the run. A file whose only related test would be the upgrade check is left out.
+- **The Architect and the Builder:** the set never holds all the tests of an end-to-end suite (the end-to-end tests of one test configuration). When it would, keep only the tests closest to the task, first those that protect its behavior or that its finding names, and leave out at least one. Select by test file, or by test name when the suite is one file. When no smaller run is possible, for example a suite of one test, leave that suite out. What is left out goes to QA, when it runs, and to CI.
+- **QA:** keep every affected end-to-end test you identified, also when together they are the whole suite. Run them because they are affected, never the suite by default.
+
+When this leaves no related test, no test runs locally. The Architect and the Builder then use an implementation check (a type check, a build or an observable result), as their definitions say.
+
+When you cannot tell which tests cover a changed file, run the related tests you can identify. The rest is left to CI; it is not a reason for a full run.
+
+**The runner cannot select tests** means that it has no way at all to run one test file or one named test. What a role does then is in its own definition; only the QA Engineer may run the full test command.

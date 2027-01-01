@@ -53,6 +53,10 @@ For each task:
 
 1. **Implement.** Read the relevant existing files to match their patterns, then carry out the `<action>`.
 2. **Verify.** Run the command or step in the `<verify>` tag.
+   With Auto-merge on (`## Workflow options` in `.gsd/project-context.md`, as the `state-machine` skill defines it):
+   - Run only the tests related to your change, as Section 8 of the `testing-standards` skill defines them. Load that skill when the option is on.
+   - When a `<verify>` (usually of an older plan), or the proof of a direct finding, asks for the full test command, a whole end-to-end suite (also when it names every spec file of it) or an upgrade check, or names a test the runner cannot select or a file that Section 8 leaves out, do not run it. Run the related tests instead. When the runner cannot select tests, or Section 8 leaves no related test (for example the only one is an upgrade check or a whole end-to-end suite), run the implementation check that `<verify>` names, or a type check, a build or an observable result when it names none. When Section 8 leaves out only some of the related tests because their file cannot be split, run the remaining related tests and that implementation check. What ran counts as this part of `<verify>` or proof: when it passes, commit and tick as usual.
+   - Record each replacement in `## Deviations` of `notes.md`: the task or finding ID, what was asked, what ran instead, and that the rest is left to QA and CI. It is not a stop.
 3. **Self-heal.** If verification fails, diagnose and fix it. Two attempts at most.
 4. **Commit.** Load the `git-standards` skill if you have not. Stage only the files this task changed and commit them in its format, including Rule Zero (no AI attribution, no session links). One task, one commit. Do not push.
 5. **Tick.** Mark the task `[x]` in `status.md` with the commit hash. When the task's `<action>` names a finding it resolves (`Resolves F3`), set that finding's `status` in `notes.md` to `resolved (<commit hash>)`.
