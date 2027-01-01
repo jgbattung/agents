@@ -47,11 +47,19 @@ const DEBUG_LEFTOVERS = [
 // recognized, so that text the shell does not run is never read as a command. A word is
 // matched as a whole, so a `#` inside it, also after an escaped character, starts no comment.
 const SHELL_TOKEN =
-  /(?<skipped>#[^\n]*|\\\n)|(?:"(?:\\[^]|[^"\\])*"|'[^']*'|\\[^]|[^\s;|&()<>"'\\])+|&&|\|\||[;|&\r\n]|[^\S\r\n]+|./g;
+  /(?<skipped>#[^\n]*|\\\n)|(?:"(?:\\[^]|[^"\\])*"|'[^']*'|\\[^]|[^\s;|&()<>"'\\])+|(?<unread>\(|<<)|[<>][&|]|&&|\|\||[;|&\r\n]|[^\S\r\n]+|./g;
 const WORD_PART = /"((?:\\[^]|[^"\\])*)"|'([^']*)'|\\([^])|[$`*?[{~<>]/g;
 // Stands for text that only the shell knows (a variable, a file pattern). No path contains it.
 const UNKNOWN = '\0';
 const COMMAND_SEPARATOR = /^(?:&&|\|\||[;|&\r\n])$/;
+// Syntax inside a word whose text can hold commands or spaces: a substitution, `${A:-b c}`, `$'a'`.
+const UNREAD_WORD = /`|\$(?:[(']|\{(?!\w+\}))/;
+// A command name that leaves the folder of the next commands alone. Shell syntax (`!`, `{`, `>`)
+// and unknown text do not match, nor do the words that can run another command in the same shell.
+const PLAIN_COMMAND = /^[\w./@:+-]+$/;
+const SHELL_COMMANDS = new Set(
+  '. source cd pushd popd eval command builtin exec exit trap alias time if while until for case select function'.split(' '),
+);
 const ASSIGNMENT = /^[A-Za-z_]\w*=/;
 const NPX_OPTIONS = new Set(['-y', '--yes', '--no-install']);
 const RUNNERS = new Set(['node', 'tsx', 'ts-node']);
@@ -123,7 +131,10 @@ function shellText(text) {
   });
 }
 
-/** The commands of a script line, each as its words as the shell passes them on. */
+/**
+ * The commands of a script line, each as its words as the shell passes them on. Reading stops at
+ * syntax this does not parse (a substitution, a subshell, a here-document).
+ */
 function splitCommands(script) {
   const commands = [[]];
   let word = null;
@@ -133,6 +144,7 @@ function splitCommands(script) {
   };
   for (const { 0: token, groups } of script.matchAll(SHELL_TOKEN)) {
     if (groups.skipped) continue;
+    if (groups.unread) break;
     if (COMMAND_SEPARATOR.test(token)) {
       endWord();
       commands.push([]);
@@ -140,6 +152,7 @@ function splitCommands(script) {
       endWord();
     } else {
       word = (word ?? '') + shellText(token);
+      if (UNREAD_WORD.test(token)) break;
     }
   }
   endWord();
@@ -207,9 +220,9 @@ function directRunTargets(packageJson, files) {
   for (const script of Object.values(scripts ?? {})) {
     if (typeof script !== 'string') continue;
     for (const words of splitCommands(script)) {
-      // After `cd`, also in `! cd` or as an unknown command, paths may not be relative to the root.
-      const name = words.find((word) => !ASSIGNMENT.test(word)) ?? '';
-      if (name.includes(UNKNOWN) || words.some((word) => /^\(*cd$/.test(word))) break;
+      // After any other command, paths may not be relative to the root.
+      const name = words.find((word) => !ASSIGNMENT.test(word));
+      if (name !== undefined && (!PLAIN_COMMAND.test(name) || SHELL_COMMANDS.has(name))) break;
       const run = runnerTarget(words);
       const file = run && resolveTarget(run, files);
       if (file) targets.add(file);
