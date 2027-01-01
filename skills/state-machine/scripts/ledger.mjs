@@ -65,7 +65,7 @@ export function countStops(history) {
 }
 
 /** The `### F<n>` blocks in `## Findings` of a notes.md, without the `### `. */
-function findingBlocks(notesText) {
+export function findingBlocks(notesText) {
   const section = notesText.match(/^## Findings\s*$([\s\S]*?)(?=^## |(?![\s\S]))/m);
   if (!section) return [];
   return section[1].split(/^### /m).slice(1).filter((block) => /^F\d+\b/.test(block));
