@@ -228,6 +228,28 @@ test('in a command-line script, allows console output but still flags debugger s
   );
 });
 
+test('judges a file by its real path when the name contains a space or a non-ASCII character', () => {
+  const cwd = repo({
+    'package.json': JSON.stringify({
+      scripts: { build: 'node "scripts/build tools.js"', menu: "tsx 'scripts/café.ts'" },
+    }),
+  });
+  const output = `${CONSOLE_CALL}\n`;
+  for (const file of ['scripts/build tools.js', 'scripts/café.ts']) write(cwd, file, output);
+  for (const file of ['tools/she bang.mjs', 'tools/ñ.mjs']) write(cwd, file, `#!/usr/bin/env node\n${output}`);
+  for (const file of ['docs/my guide.md', 'docs/résumé.md']) write(cwd, file, output);
+  for (const file of ['src/plain lib.js', 'src/né.js']) write(cwd, file, output);
+  commit(cwd, 'feat: add files');
+
+  const result = gates(cwd);
+
+  assert.equal(result.status, 1);
+  assert.deepEqual(
+    result.failures.map((f) => `${f.check} ${f.where}`).sort(),
+    ['debug-leftover src/né.js:1', 'debug-leftover src/plain lib.js:1'],
+  );
+});
+
 test('in a test file, flags framework skip markers but not a skip call on another object', () => {
   const cwd = repo();
   write(
