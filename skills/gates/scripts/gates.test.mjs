@@ -742,6 +742,77 @@ test('runs the same file for a script with or without the end-of-options delimit
   );
 });
 
+test('reads on after literal text that only looks like a substitution, but not after a real one', () => {
+  const cwd = repo({
+    'package.json': JSON.stringify({
+      scripts: {
+        // Literal for the shell: in single quotes, or after a backslash.
+        singleQuoted: "echo '${PORT:-3000}' && node run/build.js",
+        singleQuotedCommand: "echo '$(cd sub)' && node run/single-quoted-command.js",
+        singleQuotedBackticks: "echo '`cd sub`' && node run/single-quoted-backticks.js",
+        escapedValue: 'echo "\\${A:-b}" && node run/escaped-value.js',
+        escapedCommand: 'echo "\\$(x)" && node run/escaped-command.js',
+        escapedBackticks: 'echo "\\`x\\`" && node run/escaped-backticks.js',
+        unquotedEscape: 'echo \\${A:-b} && node run/unquoted-escape.js',
+        // `$'` is ordinary text inside double quotes, and a quote there opens no single-quoted part.
+        dollarQuote: 'echo "$\'" && node run/dollar-quote.js',
+        mixedQuotes: 'echo "it\'s"\'${P:-3}\' && node run/mixed-quotes.js',
+        // A real one ends the reading.
+        value: 'echo "${PORT:-3000}" && node src/after-value.js',
+        quotedValue: 'echo "\'${PORT:-3000}\'" && node src/after-quoted-value.js',
+        ansiQuote: "echo $'a' && node src/after-ansi-quote.js",
+        laterPart: "echo 'a'${PORT:-3000} && node src/after-later-part.js",
+        escapedQuote: "echo \\'${X:-b} && node src/after-escaped-quote.js",
+        literalBackslash: "echo '\\'${X:-b} && node src/after-literal-backslash.js",
+        // A file named only inside a real one.
+        insideQuotes: 'echo "\'$(echo "a ; node src/inside-quotes.js b")\'"',
+        afterBackslash: 'echo "\\\\$(echo "a ; node src/after-backslash.js b")"',
+      },
+    }),
+  });
+  write(cwd, 'run/build.js', `import '../src/lib.js';\n${CONSOLE_CALL}\n`);
+  for (const file of [
+    'run/single-quoted-command.js',
+    'run/single-quoted-backticks.js',
+    'run/escaped-value.js',
+    'run/escaped-command.js',
+    'run/escaped-backticks.js',
+    'run/unquoted-escape.js',
+    'run/dollar-quote.js',
+    'run/mixed-quotes.js',
+    'src/lib.js',
+    'src/after-value.js',
+    'src/after-quoted-value.js',
+    'src/after-ansi-quote.js',
+    'src/after-later-part.js',
+    'src/inside-quotes.js',
+    'src/after-backslash.js',
+    'src/after-escaped-quote.js',
+    'src/after-literal-backslash.js',
+  ]) {
+    write(cwd, file, `${CONSOLE_CALL}\n`);
+  }
+  commit(cwd, 'feat: add files');
+
+  const result = gates(cwd);
+
+  assert.equal(result.status, 1);
+  assert.deepEqual(
+    result.failures.map((f) => `${f.check} ${f.where}`).sort(),
+    [
+      'debug-leftover src/after-ansi-quote.js:1',
+      'debug-leftover src/after-backslash.js:1',
+      'debug-leftover src/after-escaped-quote.js:1',
+      'debug-leftover src/after-later-part.js:1',
+      'debug-leftover src/after-literal-backslash.js:1',
+      'debug-leftover src/after-quoted-value.js:1',
+      'debug-leftover src/after-value.js:1',
+      'debug-leftover src/inside-quotes.js:1',
+      'debug-leftover src/lib.js:1',
+    ],
+  );
+});
+
 test('in a test file, flags framework skip markers but not a skip call on another object', () => {
   const cwd = repo();
   write(
