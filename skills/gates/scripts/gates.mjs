@@ -165,6 +165,9 @@ function runnerTarget(words) {
       if (VALUE_OPTIONS.has(word)) i += 1;
       else if (!FLAG_OPTIONS.has(word) && !/^--[^=]+=/.test(word)) return null;
     } else if (!(runner === 'tsx' && word === 'watch')) {
+      // An unknown part can be empty, or several words, and so change which word is the target.
+      const command = words.findIndex((part) => !ASSIGNMENT.test(part));
+      if (words.slice(command, i + 1).some((part) => part.includes(UNKNOWN))) return null;
       return { runner, target: path.posix.normalize(word) };
     }
   }
@@ -204,8 +207,9 @@ function directRunTargets(packageJson, files) {
   for (const script of Object.values(scripts ?? {})) {
     if (typeof script !== 'string') continue;
     for (const words of splitCommands(script)) {
-      // After `cd`, paths are no longer relative to the repository root.
-      if (/^\(*cd$/.test(words.find((word) => !ASSIGNMENT.test(word)) ?? '')) break;
+      // After `cd`, also in `! cd` or as an unknown command, paths may not be relative to the root.
+      const name = words.find((word) => !ASSIGNMENT.test(word)) ?? '';
+      if (name.includes(UNKNOWN) || words.some((word) => /^\(*cd$/.test(word))) break;
       const run = runnerTarget(words);
       const file = run && resolveTarget(run, files);
       if (file) targets.add(file);
