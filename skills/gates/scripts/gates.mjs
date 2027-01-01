@@ -48,7 +48,9 @@ const DEBUG_LEFTOVERS = [
 // matched as a whole, so a `#` inside it, also after an escaped character, starts no comment.
 const SHELL_TOKEN =
   /(?<skipped>#[^\n]*|\\\n)|(?:"(?:\\[^]|[^"\\])*"|'[^']*'|\\[^]|[^\s;|&()<>"'\\])+|&&|\|\||[;|&\r\n]|[^\S\r\n]+|./g;
-const QUOTED_OR_CONTINUED = /"((?:\\[^]|[^"\\])*)"|'([^']*)'|\\\n|(\\[^])/g;
+const WORD_PART = /"((?:\\[^]|[^"\\])*)"|'([^']*)'|\\([^])|[$`*?[{~<>]/g;
+// Stands for text that only the shell knows (a variable, a file pattern). No path contains it.
+const UNKNOWN = '\0';
 const COMMAND_SEPARATOR = /^(?:&&|\|\||[;|&\r\n])$/;
 const ASSIGNMENT = /^[A-Za-z_]\w*=/;
 const NPX_OPTIONS = new Set(['-y', '--yes', '--no-install']);
@@ -111,7 +113,17 @@ function readAtHead(file, cwd) {
   }
 }
 
-/** The commands of a script line, each as its words with the quotes removed. */
+/** Part of a word as the shell passes it on: quotes and escapes resolved, expansions as UNKNOWN. */
+function shellText(text) {
+  return text.replace(WORD_PART, (part, double, single, escaped) => {
+    if (double !== undefined) {
+      return double.replace(/\\([$`"\\\n])|[$`]/g, (_, char) => char?.replace('\n', '') ?? UNKNOWN);
+    }
+    return single ?? escaped?.replace('\n', '') ?? UNKNOWN;
+  });
+}
+
+/** The commands of a script line, each as its words as the shell passes them on. */
 function splitCommands(script) {
   const commands = [[]];
   let word = null;
@@ -127,7 +139,7 @@ function splitCommands(script) {
     } else if (/^\s+$/.test(token)) {
       endWord();
     } else {
-      word = (word ?? '') + token.replace(QUOTED_OR_CONTINUED, '$1$2$3');
+      word = (word ?? '') + shellText(token);
     }
   }
   endWord();
@@ -153,7 +165,7 @@ function runnerTarget(words) {
       if (VALUE_OPTIONS.has(word)) i += 1;
       else if (!FLAG_OPTIONS.has(word) && !/^--[^=]+=/.test(word)) return null;
     } else if (!(runner === 'tsx' && word === 'watch')) {
-      return { runner, target: path.posix.normalize(word.replace(/\\/g, '/')) };
+      return { runner, target: path.posix.normalize(word) };
     }
   }
   return null;
