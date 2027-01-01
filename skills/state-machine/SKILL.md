@@ -28,6 +28,7 @@ Git already records what changed. These files record only what git cannot: what 
   specs/<spec-slug>.review.md the Reviewer's plan review of that epic spec
   specs/<spec-slug>/          approved mockups of that epic spec, one HTML file per surface
   peer-reviews/<slug>.md      Reviewer output for another developer's PR
+  runs/<workspace folder>.json  the coordinator's run record in Orca, with its sign of life and resume claims beside it; written only by run-watch.mjs
 ```
 
 Each feature has its own folder. Folders coexist, so several features can be in progress at once. Finished features stay where they are.
@@ -51,7 +52,7 @@ Never stage or commit anything under `.gsd/`.
 - **Slug:** the kebab-case short description of the branch name. Branch `feature/add-net-worth-component` gives the slug `add-net-worth-component`.
 - **Active feature:** the folder whose name matches the slug of the current branch (`git branch --show-current`).
 - If no folder matches the current branch, do not pick another one. Say which folders exist and ask.
-- `.gsd/specs/` and `.gsd/peer-reviews/` are not feature folders.
+- `.gsd/specs/`, `.gsd/peer-reviews/` and `.gsd/runs/` are not feature folders.
 - **Base ref:** what a branch is compared with. Run `git fetch origin +refs/heads/<Base Branch>:refs/remotes/origin/<Base Branch>` as best effort. The base ref is `origin/<Base Branch>` when that ref exists, else the local `<Base Branch>`. The destination is spelled out because `git fetch origin <branch>` can succeed and update only `FETCH_HEAD`, leaving `origin/<branch>` stale: every role that fetches a branch to use its `origin/<branch>` ref uses this form. Roles that diff or log a branch against its base use the base ref.
 - A feature `spec.md` written before Boundaries existed has `What NOT To Do` instead. Every role reads each of its entries as a **Never** boundary.
 - Read and write only the active feature's folder and `project-context.md`. Other features' folders belong to other work. Three exceptions:
