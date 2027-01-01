@@ -412,6 +412,64 @@ test('does not read a hash after an escaped character in the same word as a comm
   );
 });
 
+test('reads a file path in a script as the shell passes it to the runner', () => {
+  const cwd = repo({
+    'package.json': JSON.stringify({
+      scripts: {
+        escapedHash: 'node run/build\\#1.js',
+        escapedSpace: 'node run/my\\ tool.js',
+        // The shell drops this backslash and keeps the next one. Neither separates folders.
+        escapedLetter: 'node src/x\\c.js',
+        quotedBackslash: 'node "src/a\\b.js"',
+        variable: 'node src/app$N.js',
+        quotedVariable: 'node "src/$M.js"',
+        literalDollar: "node 'run/$N.js'",
+        escapedDollar: 'node "run/\\$M.js"',
+        pattern: 'node src/[a].js',
+        quotedPattern: 'node "run/[a].js"',
+        escapedCommand: '\\cd sub && node src/after-cd.js',
+      },
+    }),
+  });
+  for (const file of [
+    'run/build#1.js',
+    'run/build/#1.js',
+    'run/my tool.js',
+    'run/$N.js',
+    'run/$M.js',
+    'run/[a].js',
+    'src/x/c.js',
+    'src/a/b.js',
+    'src/ab.js',
+    'src/app$N.js',
+    'src/appN.js',
+    'src/$M.js',
+    'src/[a].js',
+    'src/after-cd.js',
+  ]) {
+    write(cwd, file, `${CONSOLE_CALL}\n`);
+  }
+  commit(cwd, 'feat: add files');
+
+  const result = gates(cwd);
+
+  assert.equal(result.status, 1);
+  assert.deepEqual(
+    result.failures.map((f) => `${f.check} ${f.where}`).sort(),
+    [
+      'debug-leftover run/build/#1.js:1',
+      'debug-leftover src/$M.js:1',
+      'debug-leftover src/[a].js:1',
+      'debug-leftover src/a/b.js:1',
+      'debug-leftover src/ab.js:1',
+      'debug-leftover src/after-cd.js:1',
+      'debug-leftover src/app$N.js:1',
+      'debug-leftover src/appN.js:1',
+      'debug-leftover src/x/c.js:1',
+    ],
+  );
+});
+
 test('in a test file, flags framework skip markers but not a skip call on another object', () => {
   const cwd = repo();
   write(
