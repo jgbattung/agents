@@ -311,10 +311,11 @@ export function runGates({ cwd = process.cwd(), base, test, lint, protectedPaths
     }
   }
 
-  // Three dots: only what this branch added, even when the base has moved ahead.
-  // The options fix the output format, whatever the user's Git configuration says.
-  const diff = git(['-c', 'core.quotePath=true', 'diff', '--unified=0', '--no-color', '--dst-prefix=b/',
-    '--inter-hunk-context=0', '--no-ext-diff', '--no-textconv', `${base}...HEAD`], cwd);
+  // Compare from the merge base, so only what this branch added counts, even when the base has moved ahead.
+  // Plumbing and fixed options, so the user's Git configuration does not change the result.
+  const mergeBase = git(['merge-base', base, 'HEAD'], cwd).trim();
+  const diff = git(['-c', 'core.quotePath=true', 'diff-tree', '-p', '--unified=0', '--find-renames', '-l1000',
+    '--diff-algorithm=myers', '--indent-heuristic', '--no-ext-diff', '--no-textconv', mergeBase, 'HEAD'], cwd);
   const added = parseAddedLines(diff);
   const isCommandLineScript = commandLineScripts(cwd);
   for (const { file, line, text } of added) {
