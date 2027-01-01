@@ -13,6 +13,7 @@ const SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'gates.mj
 const SKIPPED_TEST = "it.sk" + "ip('adds numbers', () => {});";
 const CONSOLE_CALL = 'console.' + "log('debugging');";
 const MARKER_COMMENT = '// TO' + 'DO: remove this';
+const DEBUGGER_STATEMENT = 'debug' + 'ger;';
 const ATTRIBUTION_TRAILER = 'Co-Authored-' + 'By: Claude <noreply@example.com>';
 
 // An empty file, not os.devNull: Git for Windows cannot read `\\.\nul` as a config file.
@@ -141,6 +142,90 @@ test('does not treat a skip method in source code or debug words in prose as hit
 
   assert.equal(result.status, 0);
   assert.deepEqual(result.failures, []);
+});
+
+test('allows console output only in files that are run as command-line scripts', () => {
+  const cwd = repo({
+    'package.json': JSON.stringify({
+      scripts: {
+        build: 'node --enable-source-maps scripts/build.mjs && vite build',
+        seed: 'cross-env NODE_ENV=dev tsx watch ./scripts/seed.ts',
+        sync: 'npx ts-node scripts/sync.ts',
+        // Node runs run.js here: setup.js is only loaded, and run.ts is never tried.
+        run: 'node -r ./scripts/setup.js scripts/run',
+        // Which sibling tsx runs depends on the TypeScript configuration.
+        pair: 'tsx scripts/pair',
+        // The word after an unknown option may be its value.
+        guess: 'node --unknown-option src/option.js scripts/guess.js',
+        check: 'node --test scripts/check.test.mjs',
+        lint: 'eslint scripts/lint.js',
+        nested: 'cd sub && node scripts/nested.js',
+      },
+    }),
+  });
+  const output = `${CONSOLE_CALL}\n`;
+  write(cwd, 'scripts/build.mjs', `import '../src/lib.js';\n${output}`);
+  write(cwd, 'tools/shebang.mjs', `#!/usr/bin/env node\n${output}`);
+  write(cwd, 'tools/late-shebang.mjs', `${output}#!/usr/bin/env node\n`);
+  for (const file of [
+    'scripts/seed.ts',
+    'scripts/sync.ts',
+    'scripts/run.js',
+    'scripts/run.ts',
+    'scripts/setup.js',
+    'scripts/pair.js',
+    'scripts/pair.ts',
+    'scripts/guess.js',
+    'scripts/check.test.mjs',
+    'scripts/lint.js',
+    'scripts/nested.js',
+    'src/lib.js',
+    'src/option.js',
+  ]) {
+    write(cwd, file, output);
+  }
+  commit(cwd, 'feat: add scripts');
+
+  const result = gates(cwd);
+
+  assert.equal(result.status, 1);
+  assert.deepEqual(
+    result.failures.map((f) => `${f.check} ${f.where}`).sort(),
+    [
+      'debug-leftover scripts/check.test.mjs:1',
+      'debug-leftover scripts/guess.js:1',
+      'debug-leftover scripts/lint.js:1',
+      'debug-leftover scripts/nested.js:1',
+      'debug-leftover scripts/pair.js:1',
+      'debug-leftover scripts/pair.ts:1',
+      'debug-leftover scripts/run.ts:1',
+      'debug-leftover scripts/setup.js:1',
+      'debug-leftover src/lib.js:1',
+      'debug-leftover src/option.js:1',
+      'debug-leftover tools/late-shebang.mjs:1',
+    ],
+  );
+});
+
+test('in a command-line script, allows console output but still flags debugger statements and unresolved markers', () => {
+  const cwd = repo({ 'package.json': JSON.stringify({ scripts: { build: 'node scripts/build.mjs' } }) });
+  const body = `${CONSOLE_CALL}\n${DEBUGGER_STATEMENT}\n${MARKER_COMMENT}\n`;
+  write(cwd, 'scripts/build.mjs', body);
+  write(cwd, 'tools/shebang.mjs', `#!/usr/bin/env node\n${body}`);
+  commit(cwd, 'feat: add scripts');
+
+  const result = gates(cwd);
+
+  assert.equal(result.status, 1);
+  assert.deepEqual(
+    result.failures.map((f) => `${f.where} ${f.title}`),
+    [
+      'scripts/build.mjs:2 Debug leftover (debugger statement) in scripts/build.mjs',
+      'scripts/build.mjs:3 Debug leftover (unresolved marker) in scripts/build.mjs',
+      'tools/shebang.mjs:3 Debug leftover (debugger statement) in tools/shebang.mjs',
+      'tools/shebang.mjs:4 Debug leftover (unresolved marker) in tools/shebang.mjs',
+    ],
+  );
 });
 
 test('in a test file, flags framework skip markers but not a skip call on another object', () => {
