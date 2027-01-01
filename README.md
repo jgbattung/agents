@@ -376,3 +376,5 @@ The scripts have tests. The role and skill files are verified by running a ticke
 ```bash
 node --test "scripts/*.test.mjs" "skills/*/scripts/*.test.mjs"
 ```
+
+GitHub Actions runs this command on every pull request into `main`, as the check `Tests` (`.github/workflows/tests.yml`).
