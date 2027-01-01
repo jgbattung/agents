@@ -235,6 +235,24 @@ function resolveBaseRef(base, cwd) {
   return refExists(`origin/${base}`, cwd) ? `origin/${base}` : base;
 }
 
+const C_ESCAPES = { a: '\x07', b: '\b', t: '\t', n: '\n', v: '\v', f: '\f', r: '\r' };
+
+// The repository path of a `+++ ` header. Git ends a path that contains a space with a
+// tab, and writes an unusual one (non-ASCII, a quote) in quotes with C-style escapes.
+function headerPath(header) {
+  let name = header.replace(/\t$/, '');
+  if (name.startsWith('"')) {
+    const parts = name.slice(1, -1).matchAll(/\\([0-7]{3})|\\(.)|[^\\]+/g);
+    name = Buffer.concat(
+      Array.from(parts, ([plain, octal, escaped]) => {
+        if (octal) return Buffer.from([parseInt(octal, 8)]);
+        return Buffer.from(escaped ? (C_ESCAPES[escaped] ?? escaped) : plain);
+      }),
+    ).toString('utf8');
+  }
+  return name.replace(/^b\//, '');
+}
+
 /** Lines the branch added, as { file, line, text }, from a zero-context diff. */
 export function parseAddedLines(diff) {
   const added = [];
@@ -242,7 +260,7 @@ export function parseAddedLines(diff) {
   let line = 0;
   for (const raw of diff.split('\n')) {
     if (raw.startsWith('+++ ')) {
-      file = raw === '+++ /dev/null' ? null : raw.slice(4).replace(/^b\//, '');
+      file = raw === '+++ /dev/null' ? null : headerPath(raw.slice(4));
     } else if (raw.startsWith('@@')) {
       const match = /\+(\d+)/.exec(raw);
       line = match ? Number(match[1]) : 0;
@@ -294,7 +312,8 @@ export function runGates({ cwd = process.cwd(), base, test, lint, protectedPaths
   }
 
   // Three dots: only what this branch added, even when the base has moved ahead.
-  const added = parseAddedLines(git(['diff', '--unified=0', '--no-color', `${base}...HEAD`], cwd));
+  const diff = git(['-c', 'core.quotePath=true', 'diff', '--unified=0', '--no-color', `${base}...HEAD`], cwd);
+  const added = parseAddedLines(diff);
   const isCommandLineScript = commandLineScripts(cwd);
   for (const { file, line, text } of added) {
     if (TEST_FILE.test(file) && SKIP_MARKER.test(text)) {
