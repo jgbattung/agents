@@ -285,6 +285,49 @@ test('reports the same failures at the same lines whatever the Git diff configur
   }
 });
 
+test('after a rename, flags only new leftovers whatever the Git rename settings are', () => {
+  const output = `${CONSOLE_CALL}\n`;
+  // Twelve lines that differ per file, so Git pairs each file only with its own new name.
+  const body = (name) => Array.from({ length: 12 }, (_, i) => `export const ${name}${i} = '${name} ${i}';\n`).join('');
+  const cwd = repo({
+    'old/moved.js': body('moved') + output,
+    'old/first.js': body('first') + output,
+    'old/second.js': body('second') + output,
+    'src/original.js': body('original') + output,
+  });
+  git(cwd, 'mv', 'old/moved.js', 'moved-away.js');
+  // Two renames with an edit, so a rename limit of 1 is too low to pair them.
+  git(cwd, 'mv', 'old/first.js', 'first-edited.js');
+  git(cwd, 'mv', 'old/second.js', 'second-edited.js');
+  for (const name of ['first', 'second']) write(cwd, `${name}-edited.js`, body(name) + output + output);
+  // A copy is not a move. Git finds it as a copy only when the original changes too.
+  write(cwd, 'src/copy.js', body('original') + output);
+  write(cwd, 'src/original.js', `${body('original')}${output}export const more = 1;\n`);
+  commit(cwd, 'refactor: move files');
+
+  for (const [key, value] of [
+    ['diff.renames', 'true'],
+    ['diff.renames', 'false'],
+    ['diff.renames', 'copies'],
+    ['diff.renameLimit', '1'],
+  ]) {
+    git(cwd, 'config', key, value);
+    const result = gates(cwd);
+    git(cwd, 'config', '--unset', key);
+
+    assert.equal(result.status, 1, `${key}=${value}`);
+    assert.deepEqual(
+      result.failures.map((f) => `${f.check} ${f.where}`).sort(),
+      [
+        'debug-leftover first-edited.js:14',
+        'debug-leftover second-edited.js:14',
+        'debug-leftover src/copy.js:13',
+      ],
+      `${key}=${value}`,
+    );
+  }
+});
+
 test('in a test file, flags framework skip markers but not a skip call on another object', () => {
   const cwd = repo();
   write(
