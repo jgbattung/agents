@@ -18,6 +18,10 @@ function status({ stage = 'build', stop = 'none', tick = ' ', history }) {
 const BEFORE = status({ history: [STARTED] });
 const AFTER = status({ stage: 'qa', tick: 'x', history: [STARTED, DONE] });
 
+// A later role's baseline: the completion line of an earlier role is already in it.
+const EARLIER = [STARTED, DONE];
+const LATER_BASELINE = status({ history: EARLIER });
+
 const ok = (result) => ({ id: 'id', ok: true, result });
 const failed = (code) => ({ id: 'id', ok: false, error: { code, message: code } });
 
@@ -214,19 +218,22 @@ test('any new History line but the gate record finishes the wait, whatever stage
     '- 2027-01-02 integrator: gates passed at 7bdd5ae, pushed and PR opened; stop none',
   ];
   for (const line of lines) {
-    const after = status({ stage: 'plan-review', stop: 'none', history: [STARTED, GATE_RECORD, line] });
+    const after = status({ stage: 'plan-review', stop: 'none', history: [...EARLIER, GATE_RECORD, line] });
+    const run = await wait({ pane: () => 'idle', statusText: () => after, baseline: LATER_BASELINE });
 
-    assertOutcome(await wait({ pane: () => 'idle', statusText: () => after }), 'finished', 'idle');
+    assertOutcome(run, 'finished', 'idle');
   }
 });
 
 test('the gate record alone, or a changed stage, stop or task, does not finish the wait', async () => {
   const unfinished = [
-    status({ stage: 'ship', history: [STARTED, GATE_RECORD] }),
-    status({ stage: 'qa', stop: 'blocker', tick: 'x', history: [STARTED] }),
+    status({ stage: 'ship', history: [...EARLIER, GATE_RECORD] }),
+    status({ stage: 'qa', stop: 'blocker', tick: 'x', history: EARLIER }),
   ];
   for (const after of unfinished) {
-    assertOutcome(await wait({ pane: () => 'idle', statusText: () => after }), 'idle', 'idle');
+    const run = await wait({ pane: () => 'idle', statusText: () => after, baseline: LATER_BASELINE });
+
+    assertOutcome(run, 'idle', 'idle');
   }
 });
 
