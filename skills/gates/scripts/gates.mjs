@@ -54,7 +54,9 @@ const WORD_PART = /"((?:\\[^]|[^"\\])*)"|'([^']*)'|\\([^])|[$`*?[{~]/g;
 const UNKNOWN = '\0';
 const COMMAND_SEPARATOR = /^(?:&&|\|\||[;|&\r\n])$/;
 // Syntax inside a word whose text can hold commands or spaces: a substitution, `${A:-b c}`, `$'a'`.
-const UNREAD_WORD = /`|\$(?:[(']|\{(?!\w+\}))/;
+// Escaped and single-quoted text is literal, and `$'` is ordinary text inside double quotes.
+const UNREAD_WORD =
+  /^(?:\\[^]|'[^']*'|"(?:\\[^]|[^"\\])*"|[^\\'"])*?(?:\$'|(?:"(?:\\[^]|[^"\\])*?)?(?:`|\$\(|\$\{(?!\w+\})))/;
 // A command name that leaves the folder of the next commands alone. Shell syntax (`!`, `{`)
 // and unknown text do not match, nor do the words that can run another command in the same shell.
 const PLAIN_COMMAND = /^[\w./@:+-]+$/;
