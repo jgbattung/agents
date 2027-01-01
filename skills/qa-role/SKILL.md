@@ -41,6 +41,7 @@ Read the Auto-merge option (`## Workflow options`, as the `state-machine` skill 
 - **Off:** every suite run uses the full test command.
 - **On:** "the suite", "the full suite", "the existing suite" and "the test command", here and in the `testing-standards` skill, mean the **related tests** of its Section 8. Section 8 itself is excluded from that reading: there "the full test command" and "the full suite" are meant literally. Work the set out again before each suite run, because the run itself adds tests.
 - **On, shared configuration or test setup changed:** not a fallback. Run the set with item 5 of Section 8. When an affected test configuration has no tests, say `no existing test for <configuration>` (or `only upgrade checks for <configuration>`) in the `## History` outcome, before the closing statement of Phase 5 step 4. That statement already says that the rest is left to CI.
+- **On, Re-Verification Mode:** when its Sized Re-Check applies, the smaller set defined there takes the place of the related tests.
 - **On, upgrade checks:** in a run of the related tests, Section 8 leaves them to CI, so that run, the final run included, excludes them, except one in a file that cannot be split and that Section 8 has you run whole. For such a file, say `<file> ran whole, upgrade check included` in the `## History` outcome, before the closing statement. Under the fallback the full test command runs as it is. In both cases an upgrade check that ran is classified like every other test in The Final Run, and a red one that is the `proof` of a resolved finding is raised with `route: user`. Only when an upgrade check that is the `proof` of a resolved finding was not part of the final run (excluded from the related tests, or not in the full test command), do not run it separately and do not raise it as still failing: say `<finding ID> left to PR CI (upgrade check)` in the `## History` outcome, before the closing statement. Running a newly written one alone in Test-First Mode, to see it fail, stays as it is.
 - **Fallback (On only):** only when the runner cannot select tests at all, as Section 8 defines it, every suite run of this QA run uses the full test command, with nothing excluded, and every failure in the final run is classified. This wins over the upgrade-check bullet and the limits of Section 8.
 
@@ -119,7 +120,7 @@ You do not stop for findings. Record them, finish the run, and let them be route
    With Auto-merge on, every `## History` line of this role, in every mode and at a `budget` stop, ends its outcome with exactly one of these statements, chosen by what this run did, not by its mode:
    - related tests ran: `full suite left to PR CI; local tests: related only, <pass> pass, <fail> fail at <commit>`
    - only the new tests ran (Test-First Mode): `full suite left to PR CI; local tests: new tests only, <pass> pass, <fail> fail at <commit>`
-   - no test ran (verification-only, or a stop before any run): `full suite left to PR CI; local tests: none`
+   - no test ran (verification-only, a Sized Re-Check with an empty set, or a stop before any run): `full suite left to PR CI; local tests: none`
    - the full test command ran, under the fallback only: `full suite ran locally: <pass> pass, <fail> fail at <commit>`
 
    The counts are those of the final run, or in Test-First Mode of the last run of the new tests after their last change, taken from output you read. The rest of the outcome agrees with that run: `green` only when it has no failure and this QA run raised no blocker (Verify and test integrity included), otherwise the number of blocker findings raised, plus `N expected red (unbuilt tasks)` where that allowance applied, so that every failure counted is a finding or expected red. At a `budget` stop with changes since the last run, do not run again: the statement is then `full suite left to PR CI; local tests: none since the last change`. `<commit>` is the short ID of `HEAD` after step 3. "Green" then describes the tests named in the statement. The `test-first:` and `after-build:` prefixes and `verify incomplete` keep their place.
@@ -150,17 +151,17 @@ Stage `qa`, after the Builder. The test-first tests exist.
 
 ### Verify
 
-Run this at the end of every post-build mode (After-Build, Re-Verification, and Phases 2 to 5), never in Test-First Mode, and only for ACs tagged `proof: runtime`. With none, skip it. Run it only when every task in `## Tasks` of `status.md` is ticked: a run that found the feature at `stage: build` (a `route: qa` finding raised mid-build) skips it.
+Run this at the end of every post-build mode (After-Build, Re-Verification, and Phases 2 to 5), never in Test-First Mode, and only for ACs tagged `proof: runtime`. With none, skip it. Run it only when every task in `## Tasks` of `status.md` is ticked: a run that found the feature at `stage: build` (a `route: qa` finding raised mid-build) skips it. When the Sized Re-Check of Re-Verification Mode applies, "every runtime AC" and "each runtime AC" below mean only the ACs it names.
 
 1. Read `dev` and `url` in `## Commands` of `.gsd/project-context.md`. If `dev` is `none` or missing, or the app does not start and answer at `url`, first look for an earlier environment finding from Verify. If it is `accepted by user`, do not raise another: write one `## Verification` entry per runtime AC as `not verified (environment, F<n> accepted by user)`, and Verify is complete. If it is `resolved`, raise a new `blocker` finding with `route: user` that names it (the repeat rule). With no earlier one, raise a `blocker` finding with `route: user` (environment). A raised environment finding leaves Verify incomplete. Do not heal it and do not burn attempts: the coordinator parks the ticket.
 2. Start the app with `dev`. Read `FEATURE_MAP.md` at the repository root when it exists, to find the routes and screens each AC touches.
 3. Exercise each runtime AC. Outside Orca, use a Playwright script kept at `.gsd/<slug>/evidence/` and never committed. Inside Orca, use Orca's browser (load `orca-cli`).
-4. Per AC, save a screenshot and the console errors to `.gsd/<slug>/evidence/`, and write an entry in `## Verification` of `notes.md`: the AC, pass or fail, and the evidence files.
+4. Per AC, save a screenshot and the console errors to `.gsd/<slug>/evidence/`, and write an entry in `## Verification` of `notes.md`: the AC, pass or fail, and the evidence files. With Auto-merge on, the entry also names the commit it was checked at: the short ID of `HEAD` at that moment.
    - A mockup AC is captured, not judged. For each approved state named in the surface's Visual decisions entry (the epic spec under **Spec**), capture the built surface and the mockup file at 1440x900 and 390x844, with the same data where the app allows it. Reach each mockup state the way the entry names (by default the URL hash `#<state>`). Save to `.gsd/<slug>/evidence/`, named `<AC>-<surface>-<state>-<viewport>-<built|mockup>.png` (viewport `1440x900` or `390x844`), plus the console errors of the built app. The `## Verification` entry records `captured` with every file, or a capture failure naming what is missing. It never records pass or fail on match: the Reviewer judges match.
 5. A failed runtime AC is a `blocker` finding with `route: architect`: it is a behavior defect, not a test issue. Give the evidence file as `proof`. A capture failure (a missing state or viewport, or a capture that could not run) is raised the same way, with the evidence as `proof`.
-6. On a re-run, which holds for every runtime AC and every post-build mode, verification-only included:
+6. On a re-run, which holds for every runtime AC that is exercised again and for every post-build mode, verification-only included:
    - When an AC already has a `## Verification` entry, replace that entry in place.
-   - For a mockup AC, recapture every pair. Delete that AC's earlier files in `evidence/` that this run did not write, so the entry and the folder hold only this run's captures.
+   - For a mockup AC that is exercised again, recapture every pair. Delete that AC's earlier files in `evidence/` that this run did not write, so the entry and the folder hold only this run's captures.
    - Take a runtime finding that is now `resolved` (a failed AC or a capture failure) whose AC still fails or still cannot be captured. Raise a new `blocker` finding with `route: user` that names the earlier one (the repeat rule), not another `route: architect` finding.
 7. Stop the app when done.
 
@@ -179,10 +180,40 @@ The tests already exist. Your job is to prove a change worked, not to start over
    - A missing test: write it.
    - If you judge a finding wrong, leave the test as it is, append your reason to the finding's `detail`, and set its `status` to `resolved (answered, no change)`. If the Reviewer raises it again, it goes to the user.
    - If resolving a finding means leaving a listed behavior untested, raise the `budget` stop as in Phase 2 (commit first, as `## Stops` says). An Add or a Prune is applied and recorded, not stopped for.
-6. **Verify** (below) when the spec has `proof: runtime` ACs and every task is ticked (a run found at `stage: build` skips it): re-run it for every runtime AC, following Verify's re-run step.
+6. **Verify** (below) when the spec has `proof: runtime` ACs and every task is ticked (a run found at `stage: build` skips it): re-run it for every runtime AC, following Verify's re-run step. When the Sized Re-Check applies, run it only for the ACs named there.
 7. **Heal and record.** With Auto-merge on, heal the failures and make and classify the final run before you update findings and start Phase 5. Handle failures as in Phase 4. Update the affected `## Test Ledger` entries in place, set each finding you resolved to `resolved (<commit hash>)`, and finish with Phase 5 steps 3 to 5. When the feature was at `stage: build`, the same scope applies to Phase 4: a red test that is expected red (unbuilt tasks) is not healed and raises no finding.
 
 Do not rewrite or duplicate tests that have no finding against them.
+
+### Sized Re-Check
+
+With Auto-merge on, a fix that cannot affect the app gets a smaller run. Decide this after step 1. It applies only when all of these hold:
+
+1. The runner can select tests, as Section 8 of the `testing-standards` skill defines it.
+2. The **baseline** is known: the commit in the closing statement of QA's latest `## History` line that reports a green run. That is a line whose outcome states `green` as Phase 5 step 4 defines it (so the run raised no blocker, Verify and test integrity included), whose closing statement says that the related tests or the full suite ran, with `0 fail`, and that is neither a `test-first:` line nor a `stop budget` line. `0 fail` alone is not enough: a line that gives a number of blocker findings or says `verify incomplete` is never the baseline. `git merge-base --is-ancestor <baseline> HEAD` must succeed.
+3. Every file changed since the baseline is outside app code and outside shared test setup or configuration. List the files with `git diff --name-only --no-renames <baseline>` plus untracked files, so that uncommitted and deleted files and both names of a moved file are in the list.
+   - **App code** is any file the running app loads or is built from. In a project with no app, it is the code the project ships.
+   - **Shared test setup or configuration** is any configuration file the tests or the build read (package manifests and lockfiles included), and any setup file such a configuration names, with the files that setup loads. A helper or fixture that only test files import is not shared setup: it is one of the "other changed files" below.
+   - When it is unclear which kind a file is, this condition does not hold.
+
+When any of them does not hold, the run follows Which Tests to Run and step 6 unchanged.
+
+**Tests.** When all hold, "the related tests" means only this set, everywhere in this definition, The Final Run included:
+- the test files changed since the baseline;
+- the tests that use the other changed files, found as item 4 of Section 8 directs;
+- the tests named by the findings being verified: every finding resolved since the baseline, and every open `route: qa` finding;
+- every test you write or heal in this run.
+
+The limits of Section 8 still hold for this set. Check the three conditions and work out the set again before each suite run, the final run included. When the set is empty, no test runs.
+
+**Verify.** Keep each `## Verification` entry that passed, or that records `captured` for a mockup AC, and do not exercise its AC again. Run Verify only for an AC whose entry:
+- is missing, failed, or is otherwise not a pass or `captured`;
+- is named, or whose AC is named, by a finding being verified;
+- names no commit, or a commit that is not in the branch's history, or app code changed since that commit (a run at `stage: build` can be green without Verify). When it is unclear whether a file changed since then is app code, treat it as app code.
+
+With no such AC, do not start the app. When the conditions stop holding later in the run, for example because healing changed shared test setup, the related tests of Section 8 apply again, and Verify runs for every runtime AC before Phase 5, when step 6 would run it.
+
+**History.** Put `re-check sized to the changes since <baseline>` in the `## History` outcome, before the closing statement, only when the conditions still held at the final run. With an empty set, the closing statement is the one for "no test ran".
 
 ## Excuses
 
