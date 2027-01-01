@@ -36,17 +36,13 @@ Take the first item that matches:
 
 ## Which Tests to Run
 
-Read the Auto-merge option (`## Workflow options`, as the `state-machine` skill defines it) at the start of the run.
+Read the Auto-merge option (`## Workflow options`, as the `state-machine` skill defines it) at the start of the run and follow Section 8 of the `testing-standards` skill.
 
 - **Off:** every suite run uses the full test command.
-- **On:** the named CI checks run the full suite before the merge, so "the suite", "the full suite", "the existing suite" and "the test command", here and in the `testing-standards` skill, mean the **related tests**:
-  1. every test file the feature added or changed (`git diff --name-only <base-ref>...HEAD` plus uncommitted files, with the base ref as `state-machine` Section 3 defines it);
-  2. every test that protects a listed Protected Behavior, existing ones included;
-  3. every test named by a finding in `notes.md`, whatever its status, including tests named in the failing CI output of a `source: coordinator` finding;
-  4. the existing tests that cover the files the feature changed, deleted files included, found with the runner's own related-files option when it has one, else by searching the tests for uses of the changed code.
-
-  Work the set out again before each suite run, because the run itself adds tests.
-- **Fallback:** when the runner cannot select tests, or you cannot tell which tests cover a changed file (for example shared configuration or test setup), every suite run of this QA run uses the full test command. A changed file that you know no test covers, such as prose, is not a fallback.
+- **On:** "the suite", "the full suite", "the existing suite" and "the test command", here and in the `testing-standards` skill, mean the **related tests** of its Section 8. Section 8 itself is excluded from that reading: there "the full test command" and "the full suite" are meant literally. Work the set out again before each suite run, because the run itself adds tests.
+- **On, shared configuration or test setup changed:** not a fallback. Run the set with item 5 of Section 8. When an affected test configuration has no tests, say `no existing test for <configuration>` (or `only upgrade checks for <configuration>`) in the `## History` outcome, before the closing statement of Phase 5 step 4. That statement already says that the rest is left to CI.
+- **On, upgrade checks:** in a run of the related tests, Section 8 leaves them to CI, so that run, the final run included, excludes them. Under the fallback the full test command runs as it is: an upgrade check in it is classified like every other test in The Final Run, and a red one that is the `proof` of a resolved finding is raised with `route: user`. Only when an upgrade check that is the `proof` of a resolved finding was not part of the final run (excluded from the related tests, or not in the full test command), do not run it separately and do not raise it as still failing: say `<finding ID> left to PR CI (upgrade check)` in the `## History` outcome, before the closing statement. Running a newly written one alone in Test-First Mode, to see it fail, stays as it is.
+- **Fallback (On only):** only when the runner cannot select tests at all, as Section 8 defines it, every suite run of this QA run uses the full test command, with nothing excluded, and every failure in the final run is classified. This wins over the upgrade-check bullet and the limits of Section 8.
 
 Steps that run only the new tests, or no tests, stay as they are.
 
@@ -54,7 +50,7 @@ Steps that run only the new tests, or no tests, stay as they are.
 
 This applies with Auto-merge on, in every mode that runs the suite after the build (After-Build, Re-Verification, and the first run through Phases 2 to 4), not in Test-First Mode or verification-only.
 
-- The final run is a run of the set above (or of the full test command under the fallback) made after the last change to any test file or test configuration in this QA run, heals included. When nothing changed since the last such run, that run is the final run and is not repeated. When a failure in it is healed, or a test is changed for any other reason, run again: the new run is the final run. The limit of two heal attempts per failure still holds.
+- The final run is a run of the related tests (or of the full test command under the fallback) made after the last change to any test file or test configuration in this QA run, heals included. When nothing changed since the last such run, that run is the final run and is not repeated. When a failure in it is healed, or a test is changed for any other reason, run again: the new run is the final run. The limit of two heal attempts per failure still holds.
 - It comes before findings are raised from test results, before any finding is set to resolved, and before Phase 5. Earlier runs only guide the healing. Phase 5 never starts a test run.
 - Classify every red test in it by Phase 4, tests written or strengthened in this QA run included, and raise the findings from it alone, one per failure.
   - A test that is the `proof` of a resolved finding and is still red is raised with `route: user`, as Re-Verification Mode step 3 says.
