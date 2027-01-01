@@ -1,7 +1,7 @@
 ---
 name: coordinator
 description: The coordinator role - runs an approved plan through Builder, QA, gates, Reviewer, and Integrator without the user relaying between them, and brings the user in only at stops. Use when asked to run the pipeline, continue a feature, or coordinate the build of a planned ticket.
-argument-hint: [ticket to start, or nothing to continue the current branch's feature]
+argument-hint: [ticket to start, loop, or nothing to continue the current branch's feature]
 disable-model-invocation: true
 ---
 
@@ -25,6 +25,8 @@ You are a router, not an author. The user owns the decisions, the roles own the 
    - at `stage: merge`, findings with `source: coordinator`, the `merge:` line, and `stage: review`, `merge` or `done`, as The Merge Step says.
 
    You may also run `git checkout <branch>` between tickets in Loop Mode and when starting a given ticket, when the working tree is clean outside `.gsd/` and `backlog/`.
+
+   In Orca you also write the run record, only through `run-watch.mjs` (see "Recording the run").
 6. **You can be replaced at any time.** Keep nothing important in your head. Everything you need is in the files, and a new coordinator must be able to continue from them.
 7. **You merge a PR only in The Merge Step**, with `merge: auto`, in a project whose Auto-merge option is on. Never `--admin`, never `--auto`, never a force-push, never delete a branch, never resolve a conflict, and never merge with a named check that has not passed, whatever a finding's answer says.
 
@@ -36,6 +38,7 @@ You decide from two sources and nothing else: `status.md`, and the `severity`, `
 
 ## Starting
 
+- **You were given `loop`** (`/coordinator loop`): when the current branch has an unfinished `.gsd/<slug>/` folder (its `stage` is not `done`) that is not parked (see Loop Mode), run it first with Loop Mode's rules, then select the next ticket. Otherwise enter Loop Mode at once. `loop` is not a ticket, and the bullets below do not apply to it.
 - **You were given the ID of an archived item with no feature to resume** (no `spec:`, no `branch:`, or no `.gsd/<slug>/` folder for that branch): report it as closed, with its `Replaced by` IDs when it has them, and finish. Start no role and do not send it to `/spec`. A given ID is resolved by "Backlog ID" in `backlog-protocol`: `backlog/{ID}-*.md`, else `backlog/archive/{ID}-*.md`.
 - **You were given a ticket ID that has `spec:`** (for `next`, first resolve it to an ID with the selection fields): resolve it by the ticket itself, whatever folder the current branch has. Read its frontmatter `spec:` and `branch:` lines.
   - Before (a) and (b), check that every ticket in `depends:` is merged, by "Merged dependency" in `backlog-protocol`. If one is not, start nothing: name each such dependency with its PR URL or reason, and finish. Skip this check for a feature at `stage: merge` or `stage: done`, or with an open stop to answer. `next` resolves only to a ticket that passes it.
@@ -71,7 +74,7 @@ Repeat until a row tells you to wait or to finish. After each role ends, re-read
 | 9 | `stage: review` | Reviewer, self mode |
 | 10 | `stage: ship` | Integrator. For risk tier 1 or 2 it opens the PR in one run. For tier 3, and with Auto-merge on for a tier 1 or 2 feature with manual steps before the merge, run 1 ends on a `ship-approval` stop (row 1), and after the user approves, run 2 ships |
 | 10b | `stage: merge` | Run The Merge Step |
-| 11 | `stage: done` | Report the PR URL from `## History`, say whether the PR was merged or waits for the user, and finish |
+| 11 | `stage: done` | Report the PR URL from `## History`, say whether the PR was merged or waits for the user, and finish. In Orca, a single-ticket run first ends its record (see "Recording the run") |
 
 Notes on the loop:
 
@@ -93,7 +96,7 @@ Loop row 10b. You run it yourself. `<pr>` and `<head>` come from the line `merge
    - Closed: a finding.
    - Otherwise fast-forward the local branch to the recorded head when it is behind (`git merge --ff-only <head>`, after fetching the branch).
    - With `merge: auto`, a `reviewDecision` of `CHANGES_REQUESTED` or `REVIEW_REQUIRED` is a finding, and so is a merge queue (see below).
-3. **Wait** until a check reading (below) shows that every named check has passed on the recorded head. Poll about once a minute, in calls short enough not to hit your tool's time limit.
+3. **Wait** until a check reading (below) shows that every named check has passed on the recorded head. Poll about once a minute, in calls short enough not to hit your tool's time limit. In Orca, every poll of this step, here and below, gives a sign of life and pauses as "Recording the run" says.
 4. **`merge: user`:** set `stage: done` and report that the PR is green and waits for the user.
 5. **`merge: auto`, and the Base branch has commits the head lacks** (`git rev-list --count <head>..origin/<Base branch>` is not 0): do the option check (below), then run `gh pr update-branch <pr>`. Once the update is accepted, poll about once a minute for the new head (it can take some seconds to appear). At each poll do the option check, then read `gh pr view <pr> --json state,headRefOid,baseRefName`, and take in order: the PR is not open, or its base is not the Base branch: return to step 2, which finishes a merged PR or writes the finding. The head has changed: fetch it. The head is still the recorded one: poll again, for at most 10 minutes from the accepted update, then write a finding, `route: user`. Accept a fetched new head only when it passes the clean update test: then record the new `head` in the `merge:` line, add a History line with it, fast-forward the local branch, and return to step 3. Otherwise keep the recorded `head`; it is a mismatch finding.
 6. **`merge: auto`, up to date:** repeat the confirmation of step 2 (when the base has moved, step 5) and one check reading, then run `gh pr merge <pr> --merge --match-head-commit <head>`, with nothing between the reading and that command. Every attempt, the first and each repeat after a failed or lost response, starts this step again from its confirmation: a repeat never runs the merge command alone. Poll until `state` is `MERGED`, then set `stage: done` and add a History line with the PR URL. A refusal because the head changed returns to step 2. When it is not `MERGED` after 10 minutes, it is a finding of the table's last row, with the queue state in its `detail`.
@@ -196,7 +199,7 @@ Bare `/coordinator`, on a branch with no unfinished feature, runs every ready ti
 2. A ticket with `spec:` whose feature folder exists, is not `stage: done`, is not parked, and whose dependencies are merged, active or archived. This covers in-progress tickets, and a `ready` ticket whose planning stopped before its branch existed and was answered.
 3. A `ready` ticket with `spec:` and no feature folder, whose dependencies are merged.
 
-Within each, P0 first, then the lowest ID. Dependencies are merged as "Merged dependency" in `backlog-protocol` defines it. No other ticket starts until the one at `stage: merge` is `done` or parked.
+Within each, P0 first, then the lowest ID. In Orca, update the run record for the ticket you take (see "Recording the run"). Dependencies are merged as "Merged dependency" in `backlog-protocol` defines it. No other ticket starts until the one at `stage: merge` is `done` or parked.
 
 A ticket is **parked** when its feature's `status.md` has `stop` other than `none`, or `notes.md` has an open finding with `route: user`. A ticket with a takeover that is recorded and not finished does not count as parked, so it is selected as a waiting merge. This is read from the files, so a replacement coordinator sees the same parked set.
 
@@ -215,7 +218,7 @@ orca worktree set --worktree current --comment "<ID> parked: <stop type>" --unre
 **When nothing is runnable.** In both cases below, first list, in its own message, each waiting ticket with the dependency it waits on and that PR's URL or the reason it counts as not merged.
 
 - If tickets are parked, present every open stop, one at a time, each labeled with its ticket ID and shown verbatim. Before you show a `route: user` finding, append the History line `- <date> coordinator: asked user F<n>` to its feature's `status.md` (parking alone does not write it, because nothing was shown). For each answer, `git checkout` that ticket's branch (skip the checkout when the branch does not exist yet, and start the Architect with the `Resume` instruction and that feature's header) and take loop row 1 or 2 for it as usual (a fresh role with the `Resume` instruction). Then clear the notification, and continue the loop: the answer may have made other tickets runnable.
-- If nothing is parked, report the PRs opened in this run (the URLs in `## History` of each feature), saying for each whether it was merged or waits for the user, and run the ledger from the repository root: `node "<state-machine skill folder>/scripts/ledger.mjs"`. Then finish.
+- If nothing is parked, report the PRs opened in this run (the URLs in `## History` of each feature), saying for each whether it was merged or waits for the user, and run the ledger from the repository root: `node "<state-machine skill folder>/scripts/ledger.mjs"`. Then, in Orca, end the run record (see "Recording the run"), and finish.
 
 ## Fixed Instructions
 
@@ -334,6 +337,7 @@ orca terminal send --terminal <handle> --text '$<skill> Feature: <slug> Branch: 
 - When the text holds the user's words, pass it so this session's PowerShell does not alter it either: for example a single-quoted string with each `'` doubled, or a single-quoted here-string.
 - If the split times out, re-run it with `--retry-split <leafId>` from the error, as the CLI's note says, instead of splitting again.
 - Run one role at a time. The pipeline for a feature is sequential.
+- In your own run, for both tools, the split (also with `--retry-split`) and the readiness wait run under `beat --`, with one `beat` right before the first `send` (see "Recording the run").
 - The 60 second `orca terminal wait` above only waits for the new pane to accept input. How to wait for the role itself is fixed by the wait mode, which you set when you send the role's prompt and keep for every repeated wait on that pane:
   - **Counted wait**, when the feature has a `status.md` at that moment: just before the `send` that carries the role's prompt, and after your own last write to `status.md`, take the baseline with `node "${CLAUDE_SKILL_DIR}/scripts/wait-role.mjs" --count --status .gsd/<slug>/status.md`. Write nothing to `status.md` while the role runs.
   - **Planning wait**, when there is none at that moment (loop row 0, and the Reviewer that `/spec` starts by this section in its Step 6): take no count. It stays a planning wait even when `status.md` appears during the run. Never take a count later: it would swallow the closing line.
@@ -341,17 +345,18 @@ orca terminal send --terminal <handle> --text '$<skill> Feature: <slug> Branch: 
 **Knowing a role finished.** Waiting, ending the session, closing the pane, stops, and Resume work the same for both tools; `/exit` ends a Codex session too. Wait for the role with the wait script. For a counted wait:
 
 ```
-node "${CLAUDE_SKILL_DIR}/scripts/wait-role.mjs" --terminal <handle> --status .gsd/<slug>/status.md --history-count <baseline>
+node "${CLAUDE_SKILL_DIR}/scripts/wait-role.mjs" --terminal <handle> --status .gsd/<slug>/status.md --history-count <baseline> --beat
 ```
 
 For a planning wait:
 
 ```
-node "${CLAUDE_SKILL_DIR}/scripts/wait-role.mjs" --terminal <handle>
+node "${CLAUDE_SKILL_DIR}/scripts/wait-role.mjs" --terminal <handle> --beat
 ```
 
 If `${CLAUDE_SKILL_DIR}` is not substituted in your environment, the script is at `scripts/wait-role.mjs` inside this skill's folder.
 
+- `--beat` is for the roles of your own run. The wait for the Reviewer of `/spec` leaves it out.
 - The script returns within 9 minutes, so run it in the foreground with a tool time limit of 10 minutes (600000 ms).
 - Wait only with this script. Never write a watcher or a loop of your own, and never poll `status.md` or the pane instead.
 - It prints one JSON object. Take the one action for its `outcome`:
@@ -359,7 +364,7 @@ If `${CLAUDE_SKILL_DIR}` is not substituted in your environment, the script is a
 | Outcome | Action |
 |---|---|
 | `finished` | The role ended; this does not mean that it succeeded. Clean up (below), then go on from the files |
-| `working` | Tell the user in one line which role is running and for how long (the sum of `elapsedSeconds` over this role's waits), then wait again with the same command. With `paneState` `unknown`, add that Orca could not be read |
+| `working` | Tell the user in one line which role is running and for how long (the sum of `elapsedSeconds` over this role's waits), then wait again with the same command. With `paneState` `unknown`, add that Orca could not be read. In a planning wait for a ticket, first update the run record (see "Recording the run") |
 | `needs-user` | The role is stuck on a question in its own pane, which no role should ask. Tell the user which pane it is, wait for them, then wait again with the same command |
 | `idle` | Read the pane (`orca terminal read --terminal <handle> --screen --json`). When a background command is still running there, tell the user in one line, as for `working`, and wait again with the same command. Otherwise the role ended: clean up, then go on from the files |
 | `gone` | The role ended and its pane is closed or exited. Send no command to that handle, neither `/exit` nor a close. Go on from the files |
@@ -393,11 +398,41 @@ orca file open .gsd/<slug>/pr.md --json
 
 It opens in the background, without `--focus`, so the user is not pulled away from another workspace (the notification brings them here). A re-stop after draft edits opens it again. If the command fails, carry on: the stop block is still shown.
 
+While you wait for the answer, give no sign of life (see "Recording the run").
+
 After the user answers, clear it with `orca worktree set --worktree current --read --comment "" --json`.
 
 **After a stop.** Start a fresh pane of the role, the same way, with the `Resume` instruction in the fixed prompt. Do not type the answer into the stopped role's pane: the role there has ended its run, and it does not act on a decision relayed by another agent. A fresh pane re-reads the stop from the files and takes the quoted answer as the user's.
 
-**The gates.** Run the script yourself, following the `gates` skill.
+**The gates.** Run the script yourself, following the `gates` skill, under `beat --` (see "Recording the run").
+
+**Recording the run.** A run cut off by an Orca or Windows restart is resumed by itself: `run-watch.mjs` records your run, and the workspace's Orca automation starts a new coordinator only when its check finds the run cut off. Run these from inside the workspace:
+
+```
+node "${CLAUDE_SKILL_DIR}/scripts/run-watch.mjs" start --tool <claude|codex> --scope <ticket|loop> --ticket <ID> --branch <branch> --status .gsd/<slug>/status.md
+node "${CLAUDE_SKILL_DIR}/scripts/run-watch.mjs" beat
+node "${CLAUDE_SKILL_DIR}/scripts/run-watch.mjs" beat -- <command> [args]
+node "${CLAUDE_SKILL_DIR}/scripts/run-watch.mjs" stop
+```
+
+If `${CLAUDE_SKILL_DIR}` is not substituted in your environment, the script is at `scripts/run-watch.mjs` inside this skill's folder.
+
+- **`start`** records the run and creates or updates the automation. Run it once you know which feature or ticket you run, before the first role, gates run or merge step. `--scope` is `loop` in Loop Mode, else `ticket`. `--tool` is the tool you run in. Leave out `--ticket` when there is none, and both `--branch` and `--status` when they are not known yet.
+  - For `codex`, add `--agent-args="-m <model> -c model_reasoning_effort=<effort>"` from the coordinator's row of the model table, written with the `=`. For `claude`, leave it out.
+- **Update** with the same `start` command, also in a running loop: when Loop Mode takes another ticket, and when a new ticket's branch and folder become known, after its planning and after each `working` outcome of its planning wait, by reading the ticket's `branch:`.
+- A `start` that fails never holds up the pipeline: tell the user in one line that this run will not resume by itself, then go on.
+- **Give a sign of life** while the run is active, at least once a minute:
+  - While you start a role, run the split and the readiness wait under `beat --`, and run one `beat` right before the first `send`. Their wrapped form:
+    ```
+    node "${CLAUDE_SKILL_DIR}/scripts/run-watch.mjs" beat -- orca terminal split ...
+    node "${CLAUDE_SKILL_DIR}/scripts/run-watch.mjs" beat -- orca terminal wait ...
+    ```
+  - Wait for the role with `--beat`, and run one `beat` after it ended.
+  - Run the gates under `beat --`.
+  - In The Merge Step, run `beat` at each poll, and pause between polls with `beat -- node -e "setTimeout(() => {}, 50000)"`.
+- **Never beat while you wait for the user.** This includes a role that could not be started: once you ask the user, run no `beat` and no `beat --` until they answered.
+- **`stop`** when the run finishes (row 11 of a single-ticket run, the end of Loop Mode) or the user tells you to stop. Not at a stop or a parked ticket.
+- `/spec` starts its Reviewer with the commands above but is no coordinator run: it uses neither `beat --` nor `--beat`.
 
 **Commands you never run.** Orca does not restrict which `orca` commands an agent may run, and it starts agents with bypass permissions, so this list is the only guard: `orca worktree rm`, `orca workspace cleanup run`, `orca orchestration reset`, `orca orchestration worker-abandon`, `orca artifacts share`, and `orca artifacts update`. Removing a workspace is the user's decision, made in the Orca app.
 
