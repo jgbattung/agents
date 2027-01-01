@@ -36,10 +36,52 @@ const SKIP_MARKER = new RegExp(
 // Debug leftovers are not checked in prose and data files, where the words are ordinary text.
 const PROSE_FILE = /\.(md|mdx|txt|rst|xml|html|json|ya?ml|csv|lock)$/i;
 const DEBUG_LEFTOVERS = [
-  { label: 'console output', pattern: new RegExp('\\bconsole\\.' + 'log\\s*\\(') },
+  { label: 'console output', pattern: new RegExp('\\bconsole\\.' + 'log\\s*\\('), allowedInScripts: true },
   { label: 'debugger statement', pattern: new RegExp('^\\s*debug' + 'ger\\s*;?\\s*$') },
   { label: 'unresolved marker', pattern: new RegExp('\\b(?:TO' + 'DO|FIX' + 'ME)\\b') },
 ];
+
+// How `package.json` scripts are read to find the files they run directly. Any doubt
+// leaves a file flagged: a false positive is visible and a `#!` line settles it, while
+// a wrong exemption hides a real leftover. Comments and escaped characters are
+// recognized, so that text the shell does not run is never read as a command. A word is
+// matched as a whole, so a `#` inside it, also after an escaped character, starts no comment.
+// A redirection and its destination are not words of the command.
+const SHELL_TOKEN =
+  /(?<skipped>#[^\n]*|\\\n)|(?<unread>\(|\d*<<|&>)|(?<redirect>\d*(?:[<>]&|>[>|]|<>|[<>]))|(?:"(?:\\[^]|[^"\\])*"|'[^']*'|\\[^]|[^\s;|&()<>"'\\])+|&&|\|\||[;|&\r\n]|[^\S\r\n]+|./g;
+const WORD_PART = /"((?:\\[^]|[^"\\])*)"|'([^']*)'|\\([^])|[$`*?[{~]/g;
+// Stands for text that only the shell knows (a variable, a file pattern). No path contains it.
+const UNKNOWN = '\0';
+const COMMAND_SEPARATOR = /^(?:&&|\|\||[;|&\r\n])$/;
+// Syntax inside a word whose text can hold commands or spaces: a substitution, `${A:-b c}`, `$'a'`.
+// Escaped and single-quoted text is literal, and `$'` is ordinary text inside double quotes.
+const UNREAD_WORD =
+  /^(?:\\[^]|'[^']*'|"(?:\\[^]|[^"\\])*"|[^\\'"])*?(?:\$'|(?:"(?:\\[^]|[^"\\])*?)?(?:`|\$\(|\$\{(?!\w+\})))/;
+// A command name that leaves the folder of the next commands alone. Shell syntax (`!`, `{`)
+// and unknown text do not match, nor do the words that can run another command in the same shell.
+const PLAIN_COMMAND = /^[\w./@:+-]+$/;
+const SHELL_COMMANDS = new Set(
+  '. source cd pushd popd eval command builtin exec exit trap alias time if while until for case select function'.split(' '),
+);
+const ASSIGNMENT = /^[A-Za-z_]\w*=/;
+const NPX_OPTIONS = new Set(['-y', '--yes', '--no-install']);
+const RUNNERS = new Set(['node', 'tsx', 'ts-node']);
+const NO_TARGET_OPTIONS = new Set(
+  '-e --eval -p --print -c --check --test --run --build-sea --cwd --dir'.split(' '),
+);
+const VALUE_OPTIONS = new Set(
+  (
+    '-r --require --import --loader --experimental-loader -C --conditions --env-file --env-file-if-exists ' +
+    '--title --disable-warning --unhandled-rejections --watch-path --tsconfig -P --project -O --compiler-options'
+  ).split(' '),
+);
+const FLAG_OPTIONS = new Set(
+  (
+    '--watch --inspect --inspect-brk --enable-source-maps --no-warnings --trace-warnings --trace-deprecation ' +
+    '--no-deprecation --expose-gc --preserve-symlinks --experimental-strip-types --experimental-transform-types ' +
+    '--no-cache -T --transpile-only --esm --files --swc'
+  ).split(' '),
+);
 
 // Rule Zero of the git-standards skill.
 const ATTRIBUTION = [
@@ -66,6 +108,151 @@ const PROTECTED_DEFAULTS = [
 
 function git(args, cwd) {
   return execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+}
+
+/** A file's content at HEAD, or an empty string when it cannot be read. */
+function readAtHead(file, cwd) {
+  try {
+    return execFileSync('git', ['show', `HEAD:${file}`], {
+      cwd,
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+  } catch {
+    return '';
+  }
+}
+
+/** Part of a word as the shell passes it on: quotes and escapes resolved, expansions as UNKNOWN. */
+function shellText(text) {
+  return text.replace(WORD_PART, (part, double, single, escaped) => {
+    if (double !== undefined) {
+      return double.replace(/\\([$`"\\\n])|[$`]/g, (_, char) => char?.replace('\n', '') ?? UNKNOWN);
+    }
+    return single ?? escaped?.replace('\n', '') ?? UNKNOWN;
+  });
+}
+
+/**
+ * The commands of a script line, each as its words as the shell passes them on. Reading stops at
+ * syntax this does not parse (a substitution, a subshell, a here-document).
+ */
+function splitCommands(script) {
+  const commands = [[]];
+  let word = null;
+  let redirected = false;
+  const endWord = () => {
+    if (word === null) return;
+    if (!redirected) commands.at(-1).push(word);
+    word = null;
+    redirected = false;
+  };
+  for (const { 0: token, groups } of script.matchAll(SHELL_TOKEN)) {
+    if (groups.skipped) continue;
+    if (groups.unread) break;
+    if (groups.redirect) {
+      endWord();
+      redirected = true;
+    } else if (COMMAND_SEPARATOR.test(token)) {
+      endWord();
+      commands.push([]);
+    } else if (/^\s+$/.test(token)) {
+      endWord();
+    } else {
+      word = (word ?? '') + shellText(token);
+      if (UNREAD_WORD.test(token)) break;
+    }
+  }
+  endWord();
+  return commands;
+}
+
+/** The runner of a command and the word naming the file it runs, or null. */
+function runnerTarget(words) {
+  let i = 0;
+  for (;;) {
+    if (ASSIGNMENT.test(words[i] ?? '') || words[i] === 'cross-env') i += 1;
+    else if (words[i] === 'npx') {
+      i += 1;
+      while (NPX_OPTIONS.has(words[i])) i += 1;
+      if (words[i] === '--') i += 1;
+    } else break;
+  }
+  const runner = words[i];
+  if (!RUNNERS.has(runner)) return null;
+  i += 1;
+  if (runner === 'tsx' && words[i] === 'watch') i += 1;
+  for (; words[i]?.startsWith('-') && words[i] !== '--'; i += 1) {
+    const option = words[i];
+    if (NO_TARGET_OPTIONS.has(option.split('=')[0])) return null;
+    if (VALUE_OPTIONS.has(option)) i += 1;
+    else if (!FLAG_OPTIONS.has(option) && !/^--[^=]+=/.test(option)) return null;
+  }
+  // The word after the end-of-options delimiter names the file, whatever it looks like.
+  if (words[i] === '--') i += 1;
+  const word = words[i];
+  // `node inspect` starts the debugger, also after the delimiter.
+  if (word === undefined || (runner === 'node' && word === 'inspect')) return null;
+  // An unknown part can be empty, or several words, and so change which word is the target.
+  const command = words.findIndex((part) => !ASSIGNMENT.test(part));
+  if (words.slice(command, i + 1).some((part) => part.includes(UNKNOWN))) return null;
+  return { runner, target: path.posix.normalize(word) };
+}
+
+/** The one file at HEAD that the runner runs for this target, or null. */
+function resolveTarget({ runner, target }, files) {
+  const extension = path.posix.extname(target);
+  if (runner === 'node') {
+    if (files.has(target)) return target;
+    return !extension && files.has(`${target}.js`) ? `${target}.js` : null;
+  }
+  // Which sibling tsx or ts-node picks depends on the TypeScript configuration.
+  if (!extension) {
+    const found = ['', '.js', '.jsx', '.ts', '.tsx', '.json', '.node']
+      .map((suffix) => `${target}${suffix}`)
+      .filter((file) => files.has(file));
+    return found.length === 1 ? found[0] : null;
+  }
+  if (runner === 'tsx' && /^\.(js|jsx|mjs|cjs)$/.test(extension)) {
+    const stem = target.slice(0, -extension.length);
+    if (['.ts', '.tsx', '.mts', '.cts'].some((suffix) => files.has(`${stem}${suffix}`))) return null;
+  }
+  return files.has(target) ? target : null;
+}
+
+/** The repository paths that the `scripts` of this `package.json` text run directly. */
+function directRunTargets(packageJson, files) {
+  let scripts;
+  try {
+    ({ scripts } = JSON.parse(packageJson));
+  } catch {
+    return new Set();
+  }
+  const targets = new Set();
+  for (const script of Object.values(scripts ?? {})) {
+    if (typeof script !== 'string') continue;
+    for (const words of splitCommands(script)) {
+      // After any other command, paths may not be relative to the root.
+      const name = words.find((word) => !ASSIGNMENT.test(word));
+      if (name !== undefined && (!PLAIN_COMMAND.test(name) || SHELL_COMMANDS.has(name))) break;
+      const run = runnerTarget(words);
+      const file = run && resolveTarget(run, files);
+      if (file) targets.add(file);
+    }
+  }
+  return targets;
+}
+
+/** Returns a test for whether a file at HEAD is a command-line script. */
+function commandLineScripts(cwd) {
+  const files = new Set(git(['ls-tree', '-r', '-z', '--name-only', 'HEAD'], cwd).split('\0'));
+  const targets = directRunTargets(readAtHead('package.json', cwd), files);
+  const known = new Map();
+  return (file) => {
+    if (!known.has(file)) known.set(file, targets.has(file) || readAtHead(file, cwd).startsWith('#!'));
+    return known.get(file);
+  };
 }
 
 function refExists(ref, cwd) {
@@ -95,6 +282,24 @@ function resolveBaseRef(base, cwd) {
   return refExists(`origin/${base}`, cwd) ? `origin/${base}` : base;
 }
 
+const C_ESCAPES = { a: '\x07', b: '\b', t: '\t', n: '\n', v: '\v', f: '\f', r: '\r' };
+
+// The repository path of a `+++ ` header. Git ends a path that contains a space with a
+// tab, and writes an unusual one (non-ASCII, a quote) in quotes with C-style escapes.
+function headerPath(header) {
+  let name = header.replace(/\t$/, '');
+  if (name.startsWith('"')) {
+    const parts = name.slice(1, -1).matchAll(/\\([0-7]{3})|\\(.)|[^\\]+/g);
+    name = Buffer.concat(
+      Array.from(parts, ([plain, octal, escaped]) => {
+        if (octal) return Buffer.from([parseInt(octal, 8)]);
+        return Buffer.from(escaped ? (C_ESCAPES[escaped] ?? escaped) : plain);
+      }),
+    ).toString('utf8');
+  }
+  return name.replace(/^b\//, '');
+}
+
 /** Lines the branch added, as { file, line, text }, from a zero-context diff. */
 export function parseAddedLines(diff) {
   const added = [];
@@ -102,7 +307,7 @@ export function parseAddedLines(diff) {
   let line = 0;
   for (const raw of diff.split('\n')) {
     if (raw.startsWith('+++ ')) {
-      file = raw === '+++ /dev/null' ? null : raw.slice(4).replace(/^b\//, '');
+      file = raw === '+++ /dev/null' ? null : headerPath(raw.slice(4));
     } else if (raw.startsWith('@@')) {
       const match = /\+(\d+)/.exec(raw);
       line = match ? Number(match[1]) : 0;
@@ -153,8 +358,13 @@ export function runGates({ cwd = process.cwd(), base, test, lint, protectedPaths
     }
   }
 
-  // Three dots: only what this branch added, even when the base has moved ahead.
-  const added = parseAddedLines(git(['diff', '--unified=0', '--no-color', `${base}...HEAD`], cwd));
+  // Compare from the merge base, so only what this branch added counts, even when the base has moved ahead.
+  // Plumbing and fixed options, so the user's Git configuration does not change the result.
+  const mergeBase = git(['merge-base', base, 'HEAD'], cwd).trim();
+  const diff = git(['-c', 'core.quotePath=true', 'diff-tree', '-p', '--unified=0', '--find-renames', '-l1000',
+    '--diff-algorithm=myers', '--indent-heuristic', '--no-ext-diff', '--no-textconv', mergeBase, 'HEAD'], cwd);
+  const added = parseAddedLines(diff);
+  const isCommandLineScript = commandLineScripts(cwd);
   for (const { file, line, text } of added) {
     if (TEST_FILE.test(file) && SKIP_MARKER.test(text)) {
       failures.push({
@@ -169,8 +379,8 @@ export function runGates({ cwd = process.cwd(), base, test, lint, protectedPaths
       });
     }
     if (!PROSE_FILE.test(file)) {
-      for (const { label, pattern } of DEBUG_LEFTOVERS) {
-        if (pattern.test(text)) {
+      for (const { label, pattern, allowedInScripts } of DEBUG_LEFTOVERS) {
+        if (pattern.test(text) && !(allowedInScripts && isCommandLineScript(file))) {
           failures.push({
             check: 'debug-leftover',
             title: `Debug leftover (${label}) in ${file}`,
