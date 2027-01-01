@@ -94,6 +94,9 @@ Used by the Architect when it writes a task, by the Builder and by the QA Engine
 
 **Limits on the set.** These win over every item of the list above, whichever item selects the test. They limit the related tests only: when the QA Engineer runs the full test command because the runner cannot select tests, nothing is taken out of that run or its results.
 - **Every role:** an upgrade check is never a related test, even when the change edits it, it protects a listed behavior, or a finding names it. It is left to CI.
+- **A file that cannot be split:** the runner can select the file but not the tests in it, and the file holds an upgrade check next to a related test. This is not "the runner cannot select tests": every other related file still runs as usual, and the full test command stays out.
+  - The Architect and the Builder leave the whole file out. An implementation check stands in for its related tests, next to the other related tests that do run. The file goes to QA, when it runs, and to CI.
+  - QA runs the whole file, because no required test may be dropped. The upgrade check then runs with it, and its result counts like that of every other test in the run. A file whose only related test would be the upgrade check is left out.
 - **The Architect and the Builder:** the set never holds all the tests of an end-to-end suite (the end-to-end tests of one test configuration). When it would, keep only the tests closest to the task, first those that protect its behavior or that its finding names, and leave out at least one. Select by test file, or by test name when the suite is one file. When no smaller run is possible, for example a suite of one test, leave that suite out. What is left out goes to QA, when it runs, and to CI.
 - **QA:** keep every affected end-to-end test you identified, also when together they are the whole suite. Run them because they are affected, never the suite by default.
 
