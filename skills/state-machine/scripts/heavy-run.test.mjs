@@ -85,10 +85,10 @@ test('a second call names the holder, waits until it ended, and both pass on out
     cwd: folder({ 'second.mjs': SECOND }),
     env: { ...env, HEAVY_RUN_HOLDER: 'an-earlier-holder' },
   });
-  await printed(second, 'stderr', 'node hold.mjs');
+  await printed(second, 'stderr', '\n');
   const waiting = second.stderr;
   assert.match(waiting, /^heavy-run: /);
-  assert.ok(waiting.includes('node hold.mjs'), waiting);
+  assert.ok(waiting.includes(`process ${first.child.pid} `), waiting);
   assert.ok(waiting.includes(path.basename(firstFolder)), waiting);
   assert.equal(second.stdout, '');
 
@@ -131,18 +131,54 @@ test('a waiting call says so at least once a minute, for as long as the holder r
   const times = [0, ...reports.map(({ at }) => at), clock];
   const longestSilence = Math.max(...times.slice(1).map((at, index) => at - times[index]));
   assert.ok(longestSilence <= 60_000, `silent for ${longestSilence} ms`);
-  for (const { line } of reports) assert.ok(line.includes('node hold.mjs'), line);
+  for (const { line } of reports) assert.ok(line.includes(`process ${first.child.pid} `), line);
 });
 
-test('fails without running the command when the port is held for 2 minutes by something unidentified', async (t) => {
+test('the command line of the holder is neither in its answer on the port nor in the line of a waiting call', async (t) => {
+  const env = await lockEnv();
+  const firstFolder = folder({ 'hold.mjs': HOLD });
+  const first = start(t, 'node hold.mjs --token=made-up-secret', { cwd: firstFolder, env });
+  await printed(first, 'stdout', 'first started\n');
+  assert.equal(first.stdout, 'first started\n', first.stderr);
+
+  const socket = net.connect(Number(env.HEAVY_RUN_PORT), '127.0.0.1');
+  let answer = '';
+  socket.setEncoding('utf8').on('data', (text) => {
+    answer += text;
+  });
+  await once(socket, 'close');
+  const second = start(t, 'node second.mjs', { cwd: folder({ 'second.mjs': SECOND }), env });
+  await printed(second, 'stderr', '\n');
+  const waiting = second.stderr;
+  first.child.stdin.end();
+  await second.closed;
+
+  const { folder: heldIn, startedAt } = JSON.parse(answer);
+  assert.equal(path.basename(heldIn), path.basename(firstFolder));
+  assert.ok(!Number.isNaN(Date.parse(startedAt)), answer);
+  assert.equal(waiting, `heavy-run: waiting for process ${first.child.pid} in ${heldIn}, started ${startedAt}\n`);
+  for (const part of ['made-up-secret', 'hold.mjs']) {
+    assert.ok(!answer.includes(part), answer);
+    assert.ok(!second.stderr.includes(part), second.stderr);
+  }
+});
+
+const OTHER_HOLDER = JSON.stringify({
+  heavyRun: 1,
+  id: 'other',
+  pid: 4321,
+  folder: 'elsewhere',
+  startedAt: '2027-01-02T00:00:00.000Z',
+});
+
+// Calls runHeavy on a port held by a server that answers with `answer(clock)`, and checks that the
+// call fails without running its command. Returns the simulated time at which it gave up.
+async function gaveUpAt(t, answer) {
   const cwd = folder({ 'mark.mjs': "import fs from 'node:fs';\nfs.writeFileSync('marker', '');\n" });
-  const holder = { heavyRun: 1, id: 'other', folder: 'elsewhere', command: 'job', startedAt: '2027-01-02T00:00:00.000Z' };
-  // A real holder shows up in between, so the 2 minutes start again at 100 seconds.
-  const identified = () => clock >= 90_000 && clock < 100_000;
   let clock = 0;
   const server = net.createServer((socket) => {
     socket.on('error', () => {});
-    socket.end(identified() ? JSON.stringify(holder) : 'not a heavy run');
+    socket.end(answer(clock));
   });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -170,8 +206,40 @@ test('fails without running the command when the port is held for 2 minutes by s
     assert.match(error.message, /did not run/);
     return true;
   });
-  assert.ok(clock >= 220_000 && clock <= 230_000, `gave up at ${clock} ms`);
   assert.equal(fs.existsSync(path.join(cwd, 'marker')), false, 'the command ran without the lock');
+  return clock;
+}
+
+test('fails without running the command when the port is held for 2 minutes by something unidentified', async (t) => {
+  // A real holder shows up in between, so the 2 minutes start again at 100 seconds.
+  const clock = await gaveUpAt(t, (at) => (at >= 90_000 && at < 100_000 ? OTHER_HOLDER : 'not a heavy run'));
+
+  assert.ok(clock >= 220_000 && clock <= 230_000, `gave up at ${clock} ms`);
+});
+
+test('an oversized answer identifies no holder, even when it starts with a valid one', async (t) => {
+  const clock = await gaveUpAt(t, () => OTHER_HOLDER + ' '.repeat(1024 * 1024));
+
+  assert.ok(clock >= 120_000 && clock <= 130_000, `gave up at ${clock} ms`);
+});
+
+test('a captured output keeps only the end of each stream, and the exit code', async () => {
+  const verbose = `
+const lines = (name) => Array.from({ length: 20000 }, (_, index) => name + ' ' + index + '\\n').join('');
+process.stdout.write(lines('out'));
+process.stderr.write(lines('err'));
+process.exitCode = 3;
+`;
+
+  const result = await runHeavy({
+    command: 'node verbose.mjs',
+    cwd: folder({ 'verbose.mjs': verbose }),
+    port: 0,
+    capture: true,
+    captureLimit: 20,
+  });
+
+  assert.deepEqual(result, { exitCode: 3, output: 'out 19998\nout 19999\nerr 19998\nerr 19999\n' });
 });
 
 test('after the holder is killed, the next call runs with no cleanup', async (t) => {

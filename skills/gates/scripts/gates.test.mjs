@@ -1235,3 +1235,35 @@ test('without the heavy test lock, runs no test and asks the user again after ev
     assert.match(repeat, /^- status: open$/m);
   }
 });
+
+test('reports a failing test command that prints more than the capture limit with the end of its output', async () => {
+  const cwd = repo();
+  write(
+    cwd,
+    'verbose.mjs',
+    `const lines = (name, count) => Array.from({ length: count }, (_, index) => name + ' ' + index + '\\n').join('');
+process.stdout.write(lines('out', 500));
+process.stderr.write('x'.repeat(5000) + '\\n' + lines('err', 10));
+process.exitCode = 3;
+`,
+  );
+  const numbered = (name, first, last) =>
+    Array.from({ length: last - first + 1 }, (_, index) => `${name} ${first + index}`);
+
+  const { passed, failures } = await runGates({
+    cwd,
+    base: 'main',
+    test: 'node verbose.mjs',
+    lock: { port: 0, captureLimit: 1000 },
+  });
+
+  assert.equal(passed, false);
+  assert.deepEqual(failures.map(({ check }) => check), ['test']);
+  const [, ...output] = failures[0].detail.split('\n');
+  // 40 lines: the end of stdout, then stderr, whose long first line is cut at the limit.
+  assert.deepEqual(output, [
+    ...numbered('out', 471, 499),
+    'x'.repeat(1000 - '\n'.length - 10 * 'err 0\n'.length),
+    ...numbered('err', 0, 9),
+  ]);
+});
