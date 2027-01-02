@@ -13,10 +13,10 @@
 // Orca automation, which runs check. Call it again to update the run. Write
 // --agent-args with the `=`: its value starts with a dash. beat records a sign of
 // life; with a command it does so around it and every 30 seconds while it runs,
-// and passes its output and exit code through. check prints `resume` (exit 0) or
-// `do not resume: <reason>` (exit 1). The automation passes it --workspace, because
-// Orca runs its precheck in the repository's primary checkout. stop ends the run and
-// removes the automation.
+// until the recorded Orca process is gone, and passes its output and exit code
+// through. check prints `resume` (exit 0) or `do not resume: <reason>` (exit 1).
+// The automation passes it --workspace, because Orca runs its precheck in the
+// repository's primary checkout. stop ends the run and removes the automation.
 // Exit code: 1 when start or stop fails, 2 on a usage error.
 
 import { spawn, spawnSync } from 'node:child_process';
@@ -161,9 +161,35 @@ export function beat({ workspace, now = Date.now }) {
   }
 }
 
+/** Whether a process runs. 0 and negative numbers address process groups, so they are not one. */
+function processRuns(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error.code === 'EPERM';
+  }
+}
+
 export async function runWithBeats({ workspace, command, args, everyMs = BEAT_MS, now = Date.now }) {
-  const sign = () => beat({ workspace, now });
-  sign();
+  // The command can outlive its Orca, and with it the coordinator. A sign of life dated after the
+  // new Orca's start would block the resume, so none is given once the recorded process is gone.
+  // When it did not run at the start, the run itself survived a restart.
+  let orcaPid;
+  try {
+    orcaPid = readRecord(workspace).record.orca?.pid;
+  } catch {
+    // No run recorded: beat gives nothing either.
+  }
+  const ranAtStart = processRuns(orcaPid);
+  let orcaGone = false;
+  const sign = () => {
+    orcaGone ||= ranAtStart && !processRuns(orcaPid);
+    if (!orcaGone) beat({ workspace, now });
+  };
+  // The first one always: the coordinator has just started the command.
+  beat({ workspace, now });
   const timer = setInterval(sign, everyMs);
   const exitCode = await new Promise((resolve) => {
     const child = spawn(command, args, { stdio: 'inherit', windowsHide: true });
