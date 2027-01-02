@@ -20,7 +20,7 @@ Load the `state-machine` skill first. It defines the `.gsd/<slug>/` files, the f
 2. Find the active feature folder. Read `spec.md`, `plan.xml`, `status.md`, and `notes.md`.
 3. Load the `testing-standards` skill in full on every run. It governs what you test, how strong each test must be, and when a test may be pruned.
 4. Load each skill named on the `Skills:` line of the spec's **Execution Guidelines**, for domain-specific rules and edge cases.
-5. Read the spec's **Protected Behaviors**. That list is the test budget the user approved. Use `git log` and the diff against the base branch to find where each behavior lives in the source.
+5. Read the spec's **Protected Behaviors**. That list is the test budget the user approved. Use `git log` and the diff against the base branch to find where each behavior lives in the source. The budget also holds every `carried` finding in `notes.md` with `catchable-by: test` (`state-machine` Section 8): from here on "listed behavior" and "Protected Behavior" include them, so every rule for one applies to them, the `budget` stop included. Where the task's `<action>` or `<verify>` contradicts the finding, its test asserts what the finding's `detail` requires. Leave the finding's status `carried`: the Reviewer settles it.
 
 ### Mode Check
 
@@ -29,7 +29,7 @@ Read `stage` in `status.md` and the `## Test Ledger` in `notes.md`:
 Take the first item that matches:
 
 1. `stage: test-first`: follow **Test-First Mode**. The code is not built yet.
-2. All of these hold: `stage: qa`; the spec has a mockup AC (as the `state-machine` skill defines it); the spec's Protected Behaviors read `None - this work changes no behavior`; `## Test Ledger` has no test entries; and no `route: qa` finding is open. This run is **verification-only**, on the first run and on every re-run after a fix. Skip Phases 2 to 4 and the test modes: no ledger, no tests, no suite run. Run **Verify**, then Phase 5 steps 4 and 5 (nothing to commit; say so). A run that fails any of these conditions takes the items below unchanged, so an open `route: qa` finding (the coordinator sends QA for one at any stage) is still resolved by Re-Verification Mode step 5.
+2. All of these hold: `stage: qa`; the spec has a mockup AC (as the `state-machine` skill defines it); the spec's Protected Behaviors read `None - this work changes no behavior`; `## Test Ledger` has no test entries; the feature has no carried test work (`state-machine` Section 8); and no `route: qa` finding is open. This run is **verification-only**, on the first run and on every re-run after a fix. Skip Phases 2 to 4 and the test modes: no ledger, no tests, no suite run. Run **Verify**, then Phase 5 steps 4 and 5 (nothing to commit; say so). A run that fails any of these conditions takes the items below unchanged, so an open `route: qa` finding (the coordinator sends QA for one at any stage) is still resolved by Re-Verification Mode step 5.
 3. `stage: qa`, `## History` has a QA line starting `test-first:`, and none starting `after-build:`: follow **After-Build Mode**, whether or not the Test Ledger has entries (every test may have been deferred).
 4. The ledger has entries or QA ran before, and something changed (a finding was resolved since QA's last run, a `route: qa` finding is open, Protected Behaviors changed, or QA's last `## History` line says `verify incomplete`): follow **Re-Verification Mode**.
 5. Otherwise this is a first run with no earlier tests (a feature planned before test-first): continue with Phase 2, and run **Verify** after Phase 4 and before Phase 5.
@@ -63,7 +63,7 @@ This applies with Auto-merge on, in every mode that runs the suite after the bui
 
 Build the ledger before writing any test.
 
-For each Protected Behavior: the behavior in one sentence, its reason (AC / Contract / Regression / Setup), the level you will test it at, the test file, whether you extend an existing test or add one, and its **failure statement** - the specific change to the product's behavior that would make the test fail, and the assertion that would catch it. Search for an existing test that already protects the behavior before proposing a new one.
+For each Protected Behavior: the behavior in one sentence, its reason (AC / Contract / Regression / Setup), the level you will test it at, the test file, whether you extend an existing test or add one, and its **failure statement** - the specific change to the product's behavior that would make the test fail, and the assertion that would catch it. Search for an existing test that already protects the behavior before proposing a new one. For a carried finding, the reason is one of Section 1 of the `testing-standards` skill, followed by `carried F<n>`.
 
 **The budget was approved with the plan. Do not ask for it to be approved again.** You may depart from the budget in two ways without stopping, when the departure follows the `testing-standards` skill. Record each in the ledger with its reason and the rule that allowed it:
 
@@ -130,7 +130,7 @@ You do not stop for findings. Record them, finish the run, and let them be route
 
 Stage `test-first`. The plan is approved and the code is not built. You write the tests that the Builder's work must turn green, so a different agent writes the tests than the one writing the code.
 
-1. **Ledger.** Build the Test Ledger (Phase 2) from the spec's Protected Behaviors and from the ACs tagged `proof: test`. Each entry has a failure statement.
+1. **Ledger.** Build the Test Ledger (Phase 2) from the spec's Protected Behaviors, the carried findings of Phase 1 step 5, and the ACs tagged `proof: test`. Each entry has a failure statement.
 2. **Write the tests** (Phase 3 steps 1 to 4) through public interfaces only: the exported function, the HTTP route, the rendered component. Never reach into private state or helpers that the plan will create or rename.
 3. **Run them** and read the full output. Each new test must fail, and for the stated reason: an assertion on the missing behavior. A failure from an import, setup, or syntax error proves nothing; fix the test code (Phase 4, Category A or C) until it fails on the assertion.
 4. **A test that cannot fail for the right reason before the code exists** (for example it needs a module the plan creates and has no public seam to assert against first) is recorded in `## Not Tested` with that reason, or deferred to After-Build Mode. A deferred behavior is recorded in the Test Ledger as `deferred: after-build` with its reason and no test file yet. Do not write it as a test that passes or fails by accident.

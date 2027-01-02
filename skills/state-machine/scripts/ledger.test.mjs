@@ -198,6 +198,22 @@ test('a finding sent to the user counts once per feature, by its route, its acce
   assert.equal(ledger.totals.sentToUser, 5);
 });
 
+test('a finding carried on a task is counted like any other, and not as sent to the user', () => {
+  const dirs = project({
+    alpha: { notes: notesWithFindings([{ n: 1, status: 'carried (1.1)' }, { n: 2, route: 'user' }]) },
+  });
+
+  const alpha = feature(buildLedger(dirs), 'alpha');
+
+  assert.deepEqual(alpha.findings, {
+    total: 2,
+    bySource: { reviewer: 2 },
+    bySeverity: { important: 2 },
+    byCatchableBy: { test: 2 },
+  });
+  assert.equal(alpha.sentToUser, 1);
+});
+
 test('the text report shows the findings sent to the user for each feature and in the total', () => {
   const dirs = project({
     alpha: { notes: notesWithFindings([{ n: 1, route: 'user' }, { n: 2 }]) },

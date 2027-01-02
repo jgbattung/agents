@@ -180,6 +180,7 @@ test('nothing that is not a reason against it keeps a cut-off run from being res
             finding('architect', 'open'),
             finding('qa', 'planned (1.2)'),
             finding('direct', 'resolved (answered, no change)'),
+            finding('architect', 'carried (1.2)'),
             finding('none', 'open'),
           ),
         ),

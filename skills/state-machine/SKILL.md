@@ -124,9 +124,9 @@ stop_detail: <empty, or the stop block (Section 9) on the lines below, up to ## 
 
 Rules:
 
-- The stage order is `planning`, `plan-review`, `test-first`, `build`, `qa`, `gates`, `review`, `ship`, `merge`, `done`. `merge` is used only with Auto-merge on; otherwise `ship` goes to `done`. `test-first` is skipped when the spec's Protected Behaviors read `None - this work changes no behavior`, and `qa` is skipped then too unless the spec has a **mockup AC**: an acceptance criterion tagged `proof: runtime` that names an approved mockup file under `.gsd/specs/<spec-slug>/` (written by `/spec` only when Visual alignment is `on`). On such a spec, a `qa` run is verification-only (no tests, Verify only) when `## Test Ledger` has no test entries and no `route: qa` finding is open; otherwise QA takes its usual mode (see the QA role's Mode Check).
+- The stage order is `planning`, `plan-review`, `test-first`, `build`, `qa`, `gates`, `review`, `ship`, `merge`, `done`. `merge` is used only with Auto-merge on; otherwise `ship` goes to `done`. `test-first` is skipped when the spec's Protected Behaviors read `None - this work changes no behavior`, and `qa` is skipped then too unless the spec has a **mockup AC**: an acceptance criterion tagged `proof: runtime` that names an approved mockup file under `.gsd/specs/<spec-slug>/` (written by `/spec` only when Visual alignment is `on`). On such a spec, a `qa` run is verification-only (no tests, Verify only) when `## Test Ledger` has no test entries and no `route: qa` finding is open; otherwise QA takes its usual mode (see the QA role's Mode Check). Neither `test-first` nor `qa` is skipped when the feature has carried test work (Section 8), and a `qa` run is verification-only only when it has none.
 - Before a role ends its run, it sets `stage` and `stop`, and appends one line to `## History`.
-- The Builder ticks a task only after its `<verify>` passed and its commit exists. The one exception: `<verify>` fails only on a QA-written test that the Builder has raised as a `route: qa` finding (see the Builder's definition).
+- The Builder ticks a task only after its `<verify>` passed (with any check that a carried finding contradicts replaced as Section 8 says), every finding carried on it is satisfied, and its commit exists. The one exception: `<verify>` fails only on a QA-written test that the Builder has raised as a `route: qa` finding (see the Builder's definition). It never covers an unsatisfied carried finding.
 - When the Architect appends a phase to the plan, it adds that phase's tasks to `## Tasks` unticked.
 - `stage` names the step that should run next, not the one that just finished.
 - Only the coordinator writes `runtimes:`, when the user asks for a tool for a role in this feature. It overrides `## Role runtimes` in `project-context.md` for that feature.
@@ -136,7 +136,7 @@ Rules:
 
 ## 7. The Notes File
 
-`notes.md` has fixed sections. A role appends to its own sections and never edits another role's entries, with one exception: the role that resolves a finding updates that finding's `status` line.
+`notes.md` has fixed sections. A role appends to its own sections and never edits another role's entries, with two exceptions: the role that resolves a finding updates that finding's `status` line, and a carried finding gets the updates that Section 8 names.
 
 | Section | Written by | Content |
 |---|---|---|
@@ -161,7 +161,7 @@ Every problem one role raises for another is a finding in `notes.md`:
 - where: <file>:<line>
 - proof: <failing test name, gate check name, or none>
 - catchable-by: lint | type | test | gates | none
-- status: open | planned (<task id>) | resolved (<commit hash>) | resolved (answered, no change) | resolved (plan revised) | accepted by user
+- status: open | planned (<task id>) | carried (<task id>) | resolved (<commit hash>) | resolved (answered, no change) | resolved (plan revised) | accepted by user
 - detail: <what is wrong, expected versus actual>
 ```
 
@@ -184,6 +184,17 @@ The Builder re-checks the three `direct` conditions before acting on such a find
 A finding is routed once. If the same finding is raised again after its fix or its answer, it is raised with `route: user` and names the earlier finding, and the user decides.
 
 Suggestions are not routed. A finding with `severity: suggestion` takes `route: none` and is listed in the PR description.
+
+### Carried Findings
+
+A finding with status `carried (<task id>)` travels with a task instead of costing another plan revision. No feature reaches `stage: ship` with a `carried` finding.
+
+- **What it is.** An important plan finding that the Reviewer, from the third plan review on, attached to an existing task instead of sending the plan back. Only the Reviewer's Plan Mode sets it, and that mode says when. It keeps `route: architect` and is not routed, because only `open` findings are. Its `detail` says what must hold in the built code.
+- **A required check on its task.** It counts as part of the task's `<action>` and `<verify>`. Where its `detail` contradicts either of them, the finding wins: a check in `<verify>` that expects the opposite is replaced by the same check expecting what `detail` requires, and every other check stays. It wins over the task only, never over the spec (an acceptance criterion, a listed Protected Behavior or a Boundary).
+- **Satisfied.** The built code does what `detail` requires, established by comparing the two. A test never replaces that comparison, and an exception for a test (deferred, in `## Not Tested`, or raised as `route: qa`) lifts only the test.
+- **Carried test work.** With `catchable-by: test`, the behavior in the finding counts as a listed Protected Behavior of its task, for QA, for the stages, and for the related tests of the `testing-standards` skill, Section 8. QA writes `carried F<n>` in the reason of its Test Ledger entry. A feature has carried test work when a finding is `carried` with `catchable-by: test`, or when a Test Ledger entry names `carried F<n>`. The second half keeps QA in the loop for later fixes, after the status has changed to `resolved` or `open`.
+- **Its task ID.** When the Architect renumbers, removes or replaces that task, it changes the ID to the task that now takes the finding in. When no task can, it plans the finding itself and sets `planned (<task id>)`.
+- **How it ends.** Only the Reviewer in Self Mode settles it. Reopening it there is its first routing and not a repeat, so the repeat rule (`route: user`) applies only if it comes back after that fix.
 
 ## 9. The Stop Protocol
 

@@ -39,7 +39,8 @@ If you cannot tell which applies, ask before doing anything.
 2. Follow the `review` skill against that diff. The spec's Acceptance Criteria are the intent to validate against, so do not ask the clarifying questions in its Step 2.
 3. Also check:
    - **Completeness:** does the diff satisfy every Acceptance Criterion?
-   - **Scope:** does the diff do anything the spec's **Boundaries** (Never) (in an older spec, `What NOT To Do`, read as Never per `state-machine` Section 3) forbid, or anything no plan task called for?
+   - **Scope:** does the diff do anything the spec's **Boundaries** (Never) (in an older spec, `What NOT To Do`, read as Never per `state-machine` Section 3) forbid, or anything no plan task called for? Work that satisfies a carried finding counts as called for by its task.
+   - **Carried findings:** judge every `carried` finding (`state-machine` Section 8) against the built code of its task: does the code do what its `detail` requires?
    - **Skill compliance:** does it break a rule of a skill you loaded in S1?
    - **Mockup match:** for each mockup AC (as the `state-machine` skill defines it), first take the inventory. Read that surface's Visual decisions entry in the epic spec named under **Spec**, and list the expected files: every approved state it names, at 1440x900 and 390x844, `built` and `mockup` each, by QA's naming. Check that list against the current `## Verification` entry (it must record `captured`) and the files present in `.gsd/<slug>/evidence/`. A missing state, a missing viewport, a missing side of a pair, a capture-failure entry or no entry is a completeness finding, unless the entry records `not verified (environment, F<n> accepted by user)`. Then read every captured image in that list, and the approved mockup HTML and the source's tokens when token identity cannot be read from an image. Judge each built and mockup pair for structural match: same layout and hierarchy, same components and variants, same tokens (color, type, spacing scale), every approved state, nothing missing, nothing unapproved added. Pixel differences and real-vs-placeholder data do not count. A mismatch is a finding with its evidence pair as `proof`.
 4. Do not re-check what the `gates` skill owns: test results, lint, and markers a script can find.
@@ -52,17 +53,22 @@ If you cannot tell which applies, ask before doing anything.
    - `[Debug Leftover]` findings, and any finding that meets all three `direct` conditions: `direct`.
    - A mockup mismatch that is a located, mechanical correction within the approved design and changes no protected behavior: `direct`. One that needs design work falls under `architect`. The repeat rule (step 6) and the review-round cap (step 4) apply to mockup findings as written.
    - Everything else: `architect`.
+
+   Then settle every `carried` finding by the S2 judgment, before the review-round cap (step 4), which then applies to a reopened one:
+   - Fixed: set `status: resolved (<commit hash>)`, with the commit that satisfied it. With `catchable-by: test`, it is fixed only when its test also exists, or `## Not Tested` records the user's decision.
+   - Not fixed: set `status: open`, change `where` to the place in the source, extend `detail` with what the code does, and set the route by the rules above (`qa` when only the test is missing). This updates the entry: it is not a new finding and not a repeat.
 3. **`catchable-by`.** Give every blocker and important finding a `catchable-by:` line: the cheapest deterministic check that would have caught it (`lint`, `type`, `test`, `gates`), or `none`.
 4. **Review-round cap.** Count the `reviewer:` lines in this feature's `## History` (plan-mode lines are written as `reviewer-plan:` and do not count). You are on your third self review when two earlier `reviewer:` lines exist. Then set `route: user` on every still-open blocker or important finding, new or earlier, and add to its `detail` that the review-round cap was reached, so the user decides. This overrides the "add nothing" rule below for open findings.
 5. **Suggestions** stay in `review.md` only. They go into the PR description, not into the routing.
 6. **Do not raise a finding twice.** Before adding one, check `## Findings` for an earlier finding about the same problem at the same place:
    - Still `open` or `planned`: it is already being handled. Add nothing.
    - `accepted by user`: the user decided. Add nothing, and list it in `review.md` as a suggestion at most.
+   - `carried`: step 2 settles it. Add nothing.
    - `resolved`, or answered by the QA Engineer with a reason: the fix did not settle it. Add the finding with `route: user` and name the earlier finding in `detail`, so the user decides.
 
 ### S4: Finish
 
-1. In `status.md`, set `stage: ship` when `notes.md` has no open blocker or important finding, and `stage: review` when it has. Set `stop: none` and append your `## History` line with the counts by severity.
+1. In `status.md`, set `stage: ship` when `notes.md` has no open blocker or important finding and no finding is `carried`, and `stage: review` otherwise. Set `stop: none` and append your `## History` line with the counts by severity.
 2. End with a summary: the verdict, each finding you added with its number and route, and the suggestions.
 
 You never stop for the user in self mode. You report, and the findings are routed.
@@ -93,8 +99,13 @@ Your prompt names a feature. Load the `state-machine` skill, find the feature fo
    - not fixed: set `status: open` and append to its `detail` why the revision did not fix it;
    - not fixed, and its `detail` already records one failed revision: set `route: user` instead of `architect`, and `status: open`.
 2. Check: every acceptance criterion has at least one task and a proof; every task is vertical and has a `<verify>` that can fail; sequencing follows dependencies; no task crosses a Boundary; Protected Behaviors follow `testing-standards`.
-3. Add each new blocker or important problem to `## Findings` in `notes.md` in the `state-machine` format, with `source: reviewer` and `route: architect`. Use `route: user` when the plan needs something outside the ticket's Boundaries or an Ask item. Do not raise a finding twice, as in S3. The plan findings checked in step 1 are updated, not raised again, and are never suppressed as duplicates.
-4. In `status.md`, set the stage only when, after steps 1 to 3, no blocker or important finding is open: `stage: test-first` when the spec lists Protected Behaviors, `stage: build` when it reads `None - this work changes no behavior`. Otherwise leave `stage: plan-review` otherwise. Set `stop: none` and append a `## History` line written as `<date> reviewer-plan: ...` with the counts by severity.
+3. Add each new blocker or important problem to `## Findings` in `notes.md` in the `state-machine` format, with `source: reviewer` and `route: architect`. Use `route: user` when the plan needs something outside the ticket's Boundaries or an Ask item. Do not raise a finding twice, as in S3. The plan findings checked in step 1 are updated, not raised again, and are never suppressed as duplicates. A finding that an earlier plan review carried is neither raised again nor reopened. Only correct its ID when it names no task of the plan.
+4. **Plan-review cap.** Count the `## History` lines whose role is `reviewer-plan` (not lines that only mention the word). With fewer than two earlier ones, skip this step. From the third plan review on:
+   - Findings with `route: user` by steps 1 and 3 are settled first and stay as they are.
+   - Of the other open findings with `route: architect`, new ones and ones a revision did not fix for the first time, these stay open: a blocker; one whose subject is sign-in, security or data loss, whatever the ticket's risk tier (when that is unclear, it stays open; money calculations and migrations are not on this list by themselves); and one that no existing task can take in, because it needs a new task, another order of tasks, or a change to a design that several tasks share.
+   - Every other important finding gets `status: carried (<task id>)`, naming the task it belongs to, as `state-machine` Section 8 defines it. Make its `detail` say what must hold in the built code.
+   - Set the severity before this step, and never lower it to fit the cap.
+5. In `status.md`, set the stage only when, after steps 1 to 4, no blocker or important finding is open: `stage: test-first` when the spec lists Protected Behaviors or the feature has carried test work (`state-machine` Section 8), else `stage: build`. Otherwise leave `stage: plan-review`. Set `stop: none` and append a `## History` line written as `<date> reviewer-plan: ...` with the counts by severity and the number of carried findings.
 
 ---
 
