@@ -9,7 +9,8 @@
 // --status the feature has no status.md yet (planning a new ticket). The second
 // form prints the number of History lines, the baseline of a later wait.
 // --beat, for the coordinator's own run only, records a sign of life (run-watch.mjs)
-// after every reading that does not find needs-user or gone.
+// after every reading in which Orca listed the pane as live and that does not find
+// needs-user or gone. It is dated when that list was asked for.
 // Exit code: 0 for every outcome, 2 on a usage error.
 
 import fs from 'node:fs';
@@ -62,6 +63,7 @@ export async function waitForRole({
   let paneState = 'unknown';
   let idleSince = null;
   let planningSince = null;
+  let confirmedAt = null;
 
   const done = (outcome) => ({ outcome, terminal, elapsedSeconds: Math.round(elapsed() / 1000), paneState });
 
@@ -79,9 +81,13 @@ export async function waitForRole({
   // One reading: sets paneState, and returns an outcome when the pane itself decides it.
   const read = async () => {
     paneState = 'unknown';
+    confirmedAt = null;
 
     // `terminal list` comes before every `terminal wait`: waiting on a pane left from before an
     // Orca restart starts its old session again.
+    // A sign of life is dated before this call, not after the reading: an old Orca can answer and
+    // then restart, and a time after the new Orca's start blocks the resume.
+    const listedAt = now();
     const terminals = await list(['terminal', 'list']);
     if (!terminals?.ok) return null;
     const pane = terminals.result.terminals.find((entry) => entry.handle === terminal);
@@ -90,6 +96,7 @@ export async function waitForRole({
       paneState = 'gone';
       return 'gone';
     }
+    if (pane?.verdict === 'live') confirmedAt = listedAt;
 
     const worktrees = await list(['worktree', 'ps', '--agent-wait']);
     if (!worktrees?.ok) return null;
@@ -132,9 +139,10 @@ export async function waitForRole({
   while (elapsed() < LAST_READING_MS) {
     const outcome = await read();
     if (outcome) return done(outcome);
-    // After every other reading, the last one too: the coordinator goes on or waits again.
+    // After every other reading that saw the pane live, the last one too: the coordinator goes on
+    // or waits again.
     try {
-      await beat();
+      if (confirmedAt !== null) await beat(confirmedAt);
     } catch {
       // A missed sign of life never affects the wait.
     }
@@ -205,7 +213,7 @@ async function main() {
   }
   const workspace = values.beat ? workspaceRoot() : null;
   const result = await waitForRole({
-    beat: workspace === null ? undefined : () => recordBeat({ workspace }),
+    beat: workspace === null ? undefined : (at) => recordBeat({ workspace, now: () => at }),
     terminal,
     statusPath: status,
     historyCount: historyCount === undefined ? undefined : Number(historyCount),
