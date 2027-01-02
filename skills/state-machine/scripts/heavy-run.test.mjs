@@ -218,9 +218,13 @@ test('fails without running the command when the port is held for 2 minutes by s
 });
 
 test('an oversized answer identifies no holder, even when it starts with a valid one', async (t) => {
-  const clock = await gaveUpAt(t, () => OTHER_HOLDER + ' '.repeat(1024 * 1024));
+  // The second one is above 64 KiB only in bytes: each character of its folder takes 3.
+  const multibyte = JSON.stringify({ ...JSON.parse(OTHER_HOLDER), folder: '\u754C'.repeat(23_000) });
+  for (const answer of [OTHER_HOLDER + ' '.repeat(1024 * 1024), multibyte]) {
+    const clock = await gaveUpAt(t, () => answer);
 
-  assert.ok(clock >= 120_000 && clock <= 130_000, `gave up at ${clock} ms`);
+    assert.ok(clock >= 120_000 && clock <= 130_000, `gave up at ${clock} ms`);
+  }
 });
 
 test('a captured output keeps only the end of each stream, and the exit code', async () => {
