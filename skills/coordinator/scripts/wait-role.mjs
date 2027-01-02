@@ -1,19 +1,23 @@
 #!/usr/bin/env node
 // Waits for a role's Orca pane and prints one outcome.
 //
-//   node wait-role.mjs --terminal <handle> [--status <path> --history-count <n>]
+//   node wait-role.mjs --terminal <handle> [--status <path> --history-count <n>] [--beat]
 //   node wait-role.mjs --count --status <path>
 //
 // The first form prints {"outcome","terminal","elapsedSeconds","paneState"} within
 // 9 minutes. The outcome is gone, needs-user, finished, idle or working. Without
 // --status the feature has no status.md yet (planning a new ticket). The second
 // form prints the number of History lines, the baseline of a later wait.
+// --beat, for the coordinator's own run only, records a sign of life (run-watch.mjs)
+// once when the script starts, and after every reading in which Orca listed the pane
+// as live and that does not find needs-user or gone. The latter is dated when that
+// list was asked for.
 // Exit code: 0 for every outcome, 2 on a usage error.
 
-import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { beat as recordBeat, runOrca, workspaceRoot } from './run-watch.mjs';
 
 const IDLE_MS = 5 * 60_000;
 const PLANNING_MS = 30_000;
@@ -23,6 +27,9 @@ const PAUSE_MS = 5_000;
 const LAST_READING_MS = 520_000;
 const LIMIT_MS = 540_000;
 const CALL_MS = 10_000;
+// A sign of life is saved at the end of a reading but dated at its start, so just before the next
+// save the saved one is as old as two readings and the pause between them: 26 + 5 + 26 = 57 seconds.
+const READING_MS = 26_000;
 
 const GATE_RECORD = /^-\s+\S+\s+integrator:\s*gates passed at [0-9a-f]{7,64}:/i;
 const PANE_GONE_CODES = new Set(['terminal_exited', 'terminal_handle_stale']);
@@ -42,18 +49,6 @@ export function hasCompletionLine(statusText, historyCount) {
   return historyLines(statusText).slice(historyCount).some((line) => !GATE_RECORD.test(line));
 }
 
-function runOrca(args, timeoutMs) {
-  const run = spawnSync('orca', [...args, '--json'], {
-    encoding: 'utf8',
-    timeout: timeoutMs,
-    maxBuffer: 64 * 1024 * 1024,
-    windowsHide: true,
-  });
-  if (run.error) throw run.error;
-  // A failed command prints its envelope on stdout too, with exit 1.
-  return JSON.parse(run.stdout);
-}
-
 const readFile = (file) => fs.readFileSync(file, 'utf8');
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -63,6 +58,7 @@ export async function waitForRole({
   historyCount,
   orca = runOrca,
   readStatus = readFile,
+  beat = () => {},
   now = Date.now,
   sleep = pause,
 }) {
@@ -71,6 +67,7 @@ export async function waitForRole({
   let paneState = 'unknown';
   let idleSince = null;
   let planningSince = null;
+  let confirmedAt = null;
 
   const done = (outcome) => ({ outcome, terminal, elapsedSeconds: Math.round(elapsed() / 1000), paneState });
 
@@ -88,9 +85,13 @@ export async function waitForRole({
   // One reading: sets paneState, and returns an outcome when the pane itself decides it.
   const read = async () => {
     paneState = 'unknown';
+    confirmedAt = null;
 
     // `terminal list` comes before every `terminal wait`: waiting on a pane left from before an
     // Orca restart starts its old session again.
+    // A sign of life is dated before this call, not after the reading: an old Orca can answer and
+    // then restart, and a time after the new Orca's start blocks the resume.
+    const listedAt = now();
     const terminals = await list(['terminal', 'list']);
     if (!terminals?.ok) return null;
     const pane = terminals.result.terminals.find((entry) => entry.handle === terminal);
@@ -99,6 +100,7 @@ export async function waitForRole({
       paneState = 'gone';
       return 'gone';
     }
+    if (pane?.verdict === 'live') confirmedAt = listedAt;
 
     const worktrees = await list(['worktree', 'ps', '--agent-wait']);
     if (!worktrees?.ok) return null;
@@ -112,7 +114,11 @@ export async function waitForRole({
     if (!rows.length && worktrees.result.truncated) return null;
 
     // Orca's process gets the grace on top of its own wait, so it can report a busy pane.
-    const waitMs = Math.min(ORCA_WAIT_MS, LIMIT_MS - elapsed() - WAIT_GRACE_MS);
+    const waitMs = Math.min(
+      ORCA_WAIT_MS,
+      LIMIT_MS - elapsed() - WAIT_GRACE_MS,
+      listedAt + READING_MS - now() - WAIT_GRACE_MS,
+    );
     if (waitMs < 1000) return null;
     const waited = await call(
       ['terminal', 'wait', '--terminal', terminal, '--for', 'tui-idle', '--timeout-ms', String(waitMs)],
@@ -141,6 +147,13 @@ export async function waitForRole({
   while (elapsed() < LAST_READING_MS) {
     const outcome = await read();
     if (outcome) return done(outcome);
+    // After every other reading that saw the pane live, the last one too: the coordinator goes on
+    // or waits again.
+    try {
+      if (confirmedAt !== null) await beat(confirmedAt);
+    } catch {
+      // A missed sign of life never affects the wait.
+    }
 
     const idle = ['idle', 'background', 'no-agent'].includes(paneState);
     idleSince = idle ? (idleSince ?? now()) : null;
@@ -176,6 +189,7 @@ async function main() {
         status: { type: 'string' },
         'history-count': { type: 'string' },
         count: { type: 'boolean', default: false },
+        beat: { type: 'boolean', default: false },
       },
     }));
   } catch (error) {
@@ -185,6 +199,7 @@ async function main() {
   const historyCount = values['history-count'];
 
   if (count) {
+    if (values.beat) return usageError('--beat does not go with --count.');
     if (status === undefined) return usageError('--count needs --status <path>.');
   } else {
     if (!terminal) return usageError('Missing --terminal <handle>.');
@@ -204,7 +219,12 @@ async function main() {
     process.stdout.write(`${countHistory(readFile(status))}\n`);
     return 0;
   }
+  const workspace = values.beat ? workspaceRoot() : null;
+  // The coordinator has just started this wait, so its run is active. This covers its turn since
+  // the last wait.
+  if (workspace !== null) recordBeat({ workspace });
   const result = await waitForRole({
+    beat: workspace === null ? undefined : (at) => recordBeat({ workspace, now: () => at }),
     terminal,
     statusPath: status,
     historyCount: historyCount === undefined ? undefined : Number(historyCount),
