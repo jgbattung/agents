@@ -206,6 +206,7 @@ test('any one failed or unreadable condition means no resume, and uses nothing u
     'Orca did not restart': { change: ({ orca }) => (orca.app = BEFORE_RESTART) },
     'Orca gives no answer': { change: ({ orca }) => (orca.faults.status = new Error('no output')) },
     'Orca answers with an error': { change: ({ orca }) => (orca.faults.status = failed('runtime_unavailable')) },
+    'Orca gives no runtime ID': { change: ({ orca }) => (orca.app = { pid: 200 }) },
     'the last sign of life is too old': { at: ORCA_START - 5 * MINUTE - SECOND },
     'a sign of life came after the start': { at: ORCA_START + SECOND },
     'there is no sign of life': { change: ({ beatFile }) => fs.rmSync(beatFile) },
@@ -242,6 +243,54 @@ test('any one failed or unreadable condition means no resume, and uses nothing u
     const before = env.runFiles();
 
     assert.equal((await env.check(given)).resume, false, name);
+    assert.deepEqual(env.runFiles(), before, name);
+  }
+});
+
+test('a stop, a finding for the user or another branch that appears during the agent list means no resume', async (t) => {
+  let branch;
+  const changes = {
+    'a stop': ({ write }) => write(STATUS, statusText({ stop: 'blocker' })),
+    'a finding for the user': ({ write }) => write('.gsd/demo/notes.md', notesText(finding('user', 'open'))),
+    'another branch': () => (branch = 'feature/other'),
+  };
+  for (const [name, change] of Object.entries(changes)) {
+    branch = BRANCH;
+    const env = await cutOffRun(t);
+    const before = env.runFiles();
+    let changed = false;
+    env.orca.onAgents = () => {
+      change(env);
+      changed = true;
+    };
+
+    assert.equal((await env.check({ currentBranch: () => branch })).resume, false, name);
+    assert.ok(changed, `${name}: the agent list was read`);
+    assert.deepEqual(env.runFiles(), before, name);
+  }
+});
+
+test('a record without a valid Orca identity is not resumed, and uses nothing up', async (t) => {
+  const { pid, runtimeId } = BEFORE_RESTART;
+  const identities = {
+    'no identity': undefined,
+    'an empty identity': {},
+    'no process ID': { runtimeId },
+    'no runtime ID': { pid },
+    'a process ID of 0': { pid: 0, runtimeId },
+    'a negative process ID': { pid: -1, runtimeId },
+    'a fractional process ID': { pid: 1.5, runtimeId },
+    'a process ID as text': { pid: String(pid), runtimeId },
+    'an empty runtime ID': { pid, runtimeId: '' },
+    'a runtime ID that is not text': { pid, runtimeId: 7 },
+  };
+  for (const [name, orca] of Object.entries(identities)) {
+    const env = await cutOffRun(t);
+    const record = JSON.parse(fs.readFileSync(env.recordFile, 'utf8'));
+    fs.writeFileSync(env.recordFile, JSON.stringify({ ...record, orca }));
+    const before = env.runFiles();
+
+    assert.equal((await env.check()).resume, false, name);
     assert.deepEqual(env.runFiles(), before, name);
   }
 });
