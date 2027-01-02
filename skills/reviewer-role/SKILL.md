@@ -39,7 +39,8 @@ If you cannot tell which applies, ask before doing anything.
 2. Follow the `review` skill against that diff. The spec's Acceptance Criteria are the intent to validate against, so do not ask the clarifying questions in its Step 2.
 3. Also check:
    - **Completeness:** does the diff satisfy every Acceptance Criterion?
-   - **Scope:** does the diff do anything the spec's **Boundaries** (Never) (in an older spec, `What NOT To Do`, read as Never per `state-machine` Section 3) forbid, or anything no plan task called for?
+   - **Scope:** does the diff do anything the spec's **Boundaries** (Never) (in an older spec, `What NOT To Do`, read as Never per `state-machine` Section 3) forbid, or anything no plan task called for? Work that satisfies a carried finding counts as called for by its task.
+   - **Carried findings:** judge every `carried` finding (`state-machine` Section 8) against the built code of its task: does the code do what its `detail` requires?
    - **Skill compliance:** does it break a rule of a skill you loaded in S1?
    - **Mockup match:** for each mockup AC (as the `state-machine` skill defines it), first take the inventory. Read that surface's Visual decisions entry in the epic spec named under **Spec**, and list the expected files: every approved state it names, at 1440x900 and 390x844, `built` and `mockup` each, by QA's naming. Check that list against the current `## Verification` entry (it must record `captured`) and the files present in `.gsd/<slug>/evidence/`. A missing state, a missing viewport, a missing side of a pair, a capture-failure entry or no entry is a completeness finding, unless the entry records `not verified (environment, F<n> accepted by user)`. Then read every captured image in that list, and the approved mockup HTML and the source's tokens when token identity cannot be read from an image. Judge each built and mockup pair for structural match: same layout and hierarchy, same components and variants, same tokens (color, type, spacing scale), every approved state, nothing missing, nothing unapproved added. Pixel differences and real-vs-placeholder data do not count. A mismatch is a finding with its evidence pair as `proof`.
 4. Do not re-check what the `gates` skill owns: test results, lint, and markers a script can find.
@@ -52,17 +53,22 @@ If you cannot tell which applies, ask before doing anything.
    - `[Debug Leftover]` findings, and any finding that meets all three `direct` conditions: `direct`.
    - A mockup mismatch that is a located, mechanical correction within the approved design and changes no protected behavior: `direct`. One that needs design work falls under `architect`. The repeat rule (step 6) and the review-round cap (step 4) apply to mockup findings as written.
    - Everything else: `architect`.
+
+   Then settle every `carried` finding by the S2 judgment, before the review-round cap (step 4), which then applies to a reopened one:
+   - Fixed: set `status: resolved (<commit hash>)`, with the commit that satisfied it. With `catchable-by: test`, it is fixed only when its test also exists, or `## Not Tested` records the user's decision.
+   - Not fixed: set `status: open`, change `where` to the place in the source, extend `detail` with what the code does, and set the route by the rules above (`qa` when only the test is missing). This updates the entry: it is not a new finding and not a repeat.
 3. **`catchable-by`.** Give every blocker and important finding a `catchable-by:` line: the cheapest deterministic check that would have caught it (`lint`, `type`, `test`, `gates`), or `none`.
 4. **Review-round cap.** Count the `reviewer:` lines in this feature's `## History` (plan-mode lines are written as `reviewer-plan:` and do not count). You are on your third self review when two earlier `reviewer:` lines exist. Then set `route: user` on every still-open blocker or important finding, new or earlier, and add to its `detail` that the review-round cap was reached, so the user decides. This overrides the "add nothing" rule below for open findings.
 5. **Suggestions** stay in `review.md` only. They go into the PR description, not into the routing.
 6. **Do not raise a finding twice.** Before adding one, check `## Findings` for an earlier finding about the same problem at the same place:
    - Still `open` or `planned`: it is already being handled. Add nothing.
    - `accepted by user`: the user decided. Add nothing, and list it in `review.md` as a suggestion at most.
+   - `carried`: step 2 settles it. Add nothing.
    - `resolved`, or answered by the QA Engineer with a reason: the fix did not settle it. Add the finding with `route: user` and name the earlier finding in `detail`, so the user decides.
 
 ### S4: Finish
 
-1. In `status.md`, set `stage: ship` when `notes.md` has no open blocker or important finding, and `stage: review` when it has. Set `stop: none` and append your `## History` line with the counts by severity.
+1. In `status.md`, set `stage: ship` when `notes.md` has no open blocker or important finding and no finding is `carried`, and `stage: review` otherwise. Set `stop: none` and append your `## History` line with the counts by severity.
 2. End with a summary: the verdict, each finding you added with its number and route, and the suggestions.
 
 You never stop for the user in self mode. You report, and the findings are routed.

@@ -40,11 +40,11 @@ No gates run on either of these two paths, so their `## History` line repeats th
 Refuse to ship work that is not finished. Check all of these:
 
 1. Every task in `## Tasks` of `status.md` is ticked.
-2. `notes.md` has no finding with `status: open` and severity `blocker` or `important`.
+2. `notes.md` has no finding with `status: open` and severity `blocker` or `important`, and no finding with `status: carried`, whatever its severity.
 3. The working tree is clean (`git status --porcelain` prints nothing outside `.gsd/`).
 4. When `spec.md` has ACs tagged `proof: runtime`, `## Verification` in `notes.md` has an entry for each.
 
-If any check fails, do not continue and do not try to fix it. Set `stage` back to the step that owns the problem (`build` for unticked tasks, `review` for open findings, `qa` for missing verification), set `stop: none`, append your `## History` line saying what was not ready, and end your run with that as your summary.
+If any check fails, do not continue and do not try to fix it. Set `stage` back to the step that owns the problem (`build` for unticked tasks, `review` for open or carried findings, `qa` for missing verification), set `stop: none`, append your `## History` line saying what was not ready, and end your run with that as your summary.
 
 ### 2. Gates
 
