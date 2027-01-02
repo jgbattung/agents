@@ -41,7 +41,7 @@ const AGENT_ROWS = {
  * - cost: the seconds each Orca command takes. A wait on a busy pane takes this on top of its own
  *   --timeout-ms. A call that needs more than its process limit is killed there and throws.
  * - fault(command, t): an envelope to return instead, or an Error to throw.
- * - beat(): what a sign of life does besides being noted in `beats`, the seconds at which it came.
+ * - beat(): what a sign of life does besides being noted in `beats`, the seconds it is dated at.
  */
 async function wait({ pane, statusText, baseline = BEFORE, cost = {}, fault = () => undefined, beat = () => {} }) {
   const start = 1_700_000_000_000;
@@ -80,7 +80,7 @@ async function wait({ pane, statusText, baseline = BEFORE, cost = {}, fault = ()
 
   const orca = (args, timeoutMs) => {
     const command = args.slice(0, 2).join(' ');
-    const call = { command, timeoutMs };
+    const call = { command, timeoutMs, at: seconds() };
     if (command === 'terminal wait') call.orcaLimit = orcaLimit(args);
     calls.push(call);
     const replaced = fault(command, seconds());
@@ -101,8 +101,8 @@ async function wait({ pane, statusText, baseline = BEFORE, cost = {}, fault = ()
       assert.equal(file, STATUS_PATH);
       return statusText(seconds());
     },
-    beat: () => {
-      beats.push(seconds());
+    beat: (at) => {
+      beats.push((at - start) / 1000);
       return beat();
     },
     now: () => clock,
@@ -300,6 +300,41 @@ test('a wait gives no sign of life once the agent waits for the user or its pane
     assert.ok(run.beats.length > 0, 'no sign of life while the agent worked');
     assert.deepEqual(run.beats.filter((t) => t >= 60), [], state);
   }
+});
+
+test('only a reading in which Orca lists the pane as live gives a sign of life', async () => {
+  const unconfirmed = {
+    'no output': new Error('no output'),
+    'an error': failed('runtime_unavailable'),
+    'a cut list': ok({ terminals: [], truncated: true }),
+    'a pane Orca cannot verify': ok({ terminals: [{ handle: PANE, verdict: 'unverifiable' }], truncated: false }),
+  };
+  for (const [name, reply] of Object.entries(unconfirmed)) {
+    const fault = (from, to) => (command, t) => (command === 'terminal list' && t >= from && t < to ? reply : undefined);
+
+    // An old wait while Orca restarts: the list cannot be read, then the pane is gone.
+    const gone = await wait({ pane: (t) => (t < 5 ? 'idle' : 'closed'), statusText: () => BEFORE, fault: fault(0, 5) });
+    assert.equal(gone.result.outcome, 'gone', name);
+    assert.deepEqual(gone.beats, [], name);
+
+    const back = await wait({ pane: () => 'idle', statusText: () => BEFORE, fault: fault(60, 120) });
+    const asked = back.calls.filter(({ command }) => command === 'terminal list').map(({ at }) => at);
+    assert.ok(asked.some((t) => t >= 120), `${name}: the list was not read again`);
+    assert.deepEqual(back.beats, asked.filter((t) => t < 60 || t >= 120), name);
+  }
+});
+
+test('a sign of life is dated when the pane list was asked for, also when the rest of the reading fails', async () => {
+  const run = await wait({
+    pane: () => 'working',
+    statusText: () => BEFORE,
+    cost: { 'terminal list': 2, 'worktree ps': 8 },
+    fault: (command) => (command === 'worktree ps' ? failed('runtime_unavailable') : undefined),
+  });
+
+  const asked = run.calls.filter(({ command }) => command === 'terminal list').map(({ at }) => at);
+  assert.ok(asked.length > 1, 'the pane was read only once');
+  assert.deepEqual(run.beats, asked);
 });
 
 test('a sign of life that fails does not change the outcome of the wait', async () => {

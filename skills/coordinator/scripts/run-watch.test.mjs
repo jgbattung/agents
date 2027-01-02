@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -388,12 +389,8 @@ test('a run that is ended, updated or alive again while the check runs is not re
   }
 });
 
-test('a command under beats gives a sign of life at once, every 30 seconds and at its end, then none', async (t) => {
-  const env = workspaceWithFeature(t);
-  let clock = ORCA_START;
-  await env.start(TICKET_RUN, clock);
-  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
-  const lastBeat = () => (fs.existsSync(env.beatFile) ? Date.parse(fs.readFileSync(env.beatFile, 'utf8')) : null);
+/** A command that writes the file `started`, then runs until the file `go` exists and exits with 7. */
+function commandUntilGo(env) {
   const started = path.join(env.workspace, 'started');
   const go = path.join(env.workspace, 'go');
   const script = `
@@ -402,12 +399,22 @@ test('a command under beats gives a sign of life at once, every 30 seconds and a
     fs.writeFileSync(started, '');
     setInterval(() => fs.existsSync(go) && process.exit(7), 10);
     setTimeout(() => process.exit(1), 30000);`;
+  return { started, go, command: process.execPath, args: ['-e', script, started, go] };
+}
+
+test('a command under beats gives a sign of life at once, every 30 seconds and at its end, then none', async (t) => {
+  const env = workspaceWithFeature(t);
+  let clock = ORCA_START;
+  await env.start(TICKET_RUN, clock);
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
+  const lastBeat = () => (fs.existsSync(env.beatFile) ? Date.parse(fs.readFileSync(env.beatFile, 'utf8')) : null);
+  const { started, go, command, args } = commandUntilGo(env);
 
   clock += SECOND;
   const run = runWithBeats({
     workspace: env.workspace,
-    command: process.execPath,
-    args: ['-e', script, started, go],
+    command,
+    args,
     now: () => clock,
   });
   await until(() => lastBeat() === clock, 'no sign of life at once');
@@ -427,6 +434,38 @@ test('a command under beats gives a sign of life at once, every 30 seconds and a
   t.mock.timers.tick(2 * MINUTE);
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(lastBeat(), end);
+});
+
+test('a command that outlives its Orca gives no sign of life once that Orca is gone', async (t) => {
+  const env = workspaceWithFeature(t);
+  const orcaProcess = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], { stdio: 'ignore' });
+  t.after(() => orcaProcess.kill());
+  await once(orcaProcess, 'spawn');
+  env.orca.app = { ...BEFORE_RESTART, pid: orcaProcess.pid };
+  let clock = ORCA_START;
+  await env.start(TICKET_RUN, clock);
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
+  const lastBeat = () => Date.parse(fs.readFileSync(env.beatFile, 'utf8'));
+  const { started, go, command, args } = commandUntilGo(env);
+
+  const run = runWithBeats({ workspace: env.workspace, command, args, now: () => clock });
+  await until(() => fs.existsSync(started), 'the command did not start');
+  clock += 30 * SECOND;
+  t.mock.timers.tick(30 * SECOND);
+  const lastWithOrca = clock;
+  assert.equal(lastBeat(), lastWithOrca, 'no sign of life while Orca runs');
+
+  const gone = once(orcaProcess, 'exit');
+  orcaProcess.kill();
+  await gone;
+  clock += 30 * SECOND;
+  t.mock.timers.tick(30 * SECOND);
+  assert.equal(lastBeat(), lastWithOrca, 'a sign of life at the interval');
+
+  clock += SECOND;
+  fs.writeFileSync(go, '');
+  assert.equal(await run, 7);
+  assert.equal(lastBeat(), lastWithOrca, 'a sign of life at the end');
 });
 
 test('without a recorded run, beats create nothing and the command still runs', async (t) => {
