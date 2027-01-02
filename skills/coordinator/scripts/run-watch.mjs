@@ -78,12 +78,17 @@ async function ask(orca, args) {
   return envelope.result;
 }
 
+/** The identity of an Orca instance. Throws unless both parts are valid, so a missing one never differs. */
+function orcaIdentity({ pid, runtimeId } = {}) {
+  if (!Number.isInteger(pid) || pid <= 0 || typeof runtimeId !== 'string' || !runtimeId) {
+    throw new Error('No valid Orca process ID and runtime ID.');
+  }
+  return { pid, runtimeId };
+}
+
 async function runningOrca(orca) {
   const result = await ask(orca, ['status']);
-  const { pid } = result.app;
-  const { runtimeId } = result.runtime;
-  if (!pid || !runtimeId) throw new Error('Orca gives no process ID or runtime ID.');
-  return { pid, runtimeId };
+  return orcaIdentity({ pid: result.app.pid, runtimeId: result.runtime.runtimeId });
 }
 
 function samePath(a, b) {
@@ -275,8 +280,9 @@ export async function checkRun({
     const { text, record } = readRecord(workspace);
     if (!record.branch || !record.status) return no('the record names no feature yet');
 
+    const recorded = orcaIdentity(record.orca);
     const running = await runningOrca(orca);
-    if (running.pid === record.orca.pid && running.runtimeId === record.orca.runtimeId) {
+    if (running.pid === recorded.pid && running.runtimeId === recorded.runtimeId) {
       return no('Orca did not restart');
     }
     const lastBeat = readBeat(workspace);
