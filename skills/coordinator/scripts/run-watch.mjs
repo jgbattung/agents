@@ -285,10 +285,12 @@ export async function checkRun({
     if (!(deadFor >= 0 && deadFor <= DEAD_BEFORE_RESTART_MS)) {
       return no('the last sign of life is not within 5 minutes before Orca started');
     }
+    const agents = await agentReason(orca, workspace);
+    if (agents) return no(agents);
+    // Read after the agent list: an agent it shows as done has already written its stop or finding.
     if ((await currentBranch()) !== record.branch) return no('another branch is checked out');
-
-    const reason = (await featureReason(workspace, record.status)) ?? (await agentReason(orca, workspace));
-    if (reason) return no(reason);
+    const feature = await featureReason(workspace, record.status);
+    if (feature) return no(feature);
 
     // Claim this restart. Only one process can create the file.
     const claim = `claim-${running.pid}-${encodeURIComponent(running.runtimeId)}`;
