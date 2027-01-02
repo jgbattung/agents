@@ -172,13 +172,17 @@ const OTHER_HOLDER = JSON.stringify({
 });
 
 // Calls runHeavy on a port held by a server that answers with `answer(clock)`, and checks that the
-// call fails without running its command. Returns the simulated time at which it gave up.
-async function gaveUpAt(t, answer) {
+// call fails without running its command. The answer given at `unendedAt` is left without an end.
+// Returns the simulated time at which it gave up.
+async function gaveUpAt(t, answer, { unendedAt } = {}) {
   const cwd = folder({ 'mark.mjs': "import fs from 'node:fs';\nfs.writeFileSync('marker', '');\n" });
   let clock = 0;
   const server = net.createServer((socket) => {
     socket.on('error', () => {});
-    socket.end(answer(clock));
+    // Read, so that the socket closes with the client.
+    socket.resume();
+    if (clock === unendedAt) socket.write(answer(clock));
+    else socket.end(answer(clock));
   });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -225,6 +229,14 @@ test('an oversized answer identifies no holder, even when it starts with a valid
 
     assert.ok(clock >= 120_000 && clock <= 130_000, `gave up at ${clock} ms`);
   }
+});
+
+test('an answer that its sender did not end identifies no holder, even when it is a valid one so far', async (t) => {
+  // Only one reading stalls: it lasts as long as the real time limit of a reading.
+  const unendedAt = 60_000;
+  const clock = await gaveUpAt(t, (at) => (at === unendedAt ? OTHER_HOLDER : 'not a heavy run'), { unendedAt });
+
+  assert.ok(clock >= 120_000 && clock <= 130_000, `gave up at ${clock} ms`);
 });
 
 test('a captured output keeps only the end of each stream, and the exit code', async () => {
