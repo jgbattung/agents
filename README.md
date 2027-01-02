@@ -161,7 +161,7 @@ Check each tool first with its version command, and install only what is missing
 |---|---|---|---|---|
 | Claude Code | Everything | `winget install Anthropic.ClaudeCode` | `brew install --cask claude-code` | `claude --version` |
 | `git` | Everything | `winget install --id Git.Git -e --source winget` | `brew install git` | `git --version` |
-| Node.js 22+ | The install script, the gates script, and the optional Lavish and Notion pieces | `winget install OpenJS.NodeJS.LTS` | `brew install node` | `node --version` |
+| Node.js 22.13+ | The install script, the gates script, the coordinator's run record, and the optional Lavish and Notion pieces | `winget install OpenJS.NodeJS.LTS` | `brew install node` | `node --version` |
 | GitHub CLI (`gh`) | The Integrator (opening PRs), the Reviewer (reading PRs), and tickets given as GitHub issues | `winget install GitHub.cli` | `brew install gh` | `gh --version` |
 | Codex CLI | Running roles in Codex instead of Claude Code (optional, see **Claude or Codex per role**) | `npm install -g @openai/codex` | `npm install -g @openai/codex` | `codex --version` |
 | Orca | Running each role in its own pane of the ticket's tab (see step 5) | [Download the installer](https://orca.dev/download) | `brew install --cask stablyai/orca/orca` | Open the app |

@@ -28,7 +28,7 @@ Git already records what changed. These files record only what git cannot: what 
   specs/<spec-slug>.review.md the Reviewer's plan review of that epic spec
   specs/<spec-slug>/          approved mockups of that epic spec, one HTML file per surface
   peer-reviews/<slug>.md      Reviewer output for another developer's PR
-  runs/<workspace folder>.json  the coordinator's run record in Orca, with its sign of life and resume claims beside it; written only by run-watch.mjs
+  runs/<workspace folder>.json  the coordinator's run record in Orca, with its sign of life, resume claims and lock beside it; written only by run-watch.mjs
 ```
 
 Each feature has its own folder. Folders coexist, so several features can be in progress at once. Finished features stay where they are.

@@ -24,6 +24,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { setTimeout as delay } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 
 const BEAT_MS = 30_000;
@@ -32,6 +33,8 @@ const DEAD_BEFORE_RESTART_MS = 5 * 60_000;
 const GIT_MS = 5_000;
 const ORCA_MS = 10_000;
 const PROCESS_MS = 15_000;
+// How long a start or stop waits for another one of the same workspace.
+const LOCK_MS = 60_000;
 // The forms of a finding's route and status in state-machine Section 8.
 const ROUTE = /^(direct|architect|qa|user|none)$/;
 const STATUS = /^(open|accepted by user|(planned|resolved) \(.+\))$/;
@@ -175,6 +178,31 @@ export async function runWithBeats({ workspace, command, args, everyMs = BEAT_MS
   return exitCode;
 }
 
+/** Runs one start or stop of a workspace at a time. */
+async function withRunLock(workspace, action) {
+  // A database, not a lock file: the operating system releases its lock when the
+  // process dies, so a crash leaves no stale lock.
+  const { DatabaseSync } = await import('node:sqlite');
+  fs.mkdirSync(runsDir(workspace), { recursive: true });
+  const database = new DatabaseSync(runFile(workspace, 'lock'));
+  try {
+    const giveUpAt = Date.now() + LOCK_MS;
+    for (;;) {
+      try {
+        database.exec('BEGIN EXCLUSIVE');
+        break;
+      } catch (error) {
+        if (error.errcode !== 5) throw error; // 5: busy
+        if (Date.now() >= giveUpAt) throw new Error('Another start or stop is still running for this workspace.');
+        await delay(100);
+      }
+    }
+    return await action();
+  } finally {
+    database.close();
+  }
+}
+
 /** The IDs of this workspace's resume automations. */
 async function ownAutomations(orca, workspace) {
   const { automations } = await ask(orca, ['automations', 'list']);
@@ -205,36 +233,38 @@ export async function startRun({
   orca = runOrca,
   now = Date.now,
 }) {
-  if (recordedElsewhere(workspace)) {
-    throw new Error(`${runFile(workspace, 'json')} records a run of another workspace.`);
-  }
-  // Deleted first and written last: a failure loses a resume, never resumes with the old scope.
-  fs.rmSync(runFile(workspace, 'json'), { force: true });
-  const running = await runningOrca(orca);
+  await withRunLock(workspace, async () => {
+    if (recordedElsewhere(workspace)) {
+      throw new Error(`${runFile(workspace, 'json')} records a run of another workspace.`);
+    }
+    // Deleted first and written last: a failure loses a resume, never resumes with the old scope.
+    fs.rmSync(runFile(workspace, 'json'), { force: true });
+    const running = await runningOrca(orca);
 
-  const [id, ...copies] = await ownAutomations(orca, workspace);
-  const settings = [
-    '--name', automationName(workspace),
-    '--workspace', `path:${workspace}`,
-    '--fresh-session',
-    '--provider', tool,
-    '--enabled',
-    '--precheck', `"${process.execPath}" "${SCRIPT}" check --workspace "${workspace}"`,
-    '--prompt', prompt(tool, scope, ticket),
-  ];
-  let automationId = id;
-  if (id === undefined) {
-    const extra = agentArgs ? [`--extra-agent-args=${agentArgs}`] : [];
-    const created = await ask(orca, ['automations', 'create', '--trigger', '*/10 * * * *', ...settings, ...extra]);
-    automationId = created.automation.id;
-  } else {
-    await ask(orca, ['automations', 'edit', id, ...settings, `--extra-agent-args=${agentArgs}`]);
-    for (const copy of copies) await removeAutomation(orca, copy);
-  }
+    const [id, ...copies] = await ownAutomations(orca, workspace);
+    const settings = [
+      '--name', automationName(workspace),
+      '--workspace', `path:${workspace}`,
+      '--fresh-session',
+      '--provider', tool,
+      '--enabled',
+      '--precheck', `"${process.execPath}" "${SCRIPT}" check --workspace "${workspace}"`,
+      '--prompt', prompt(tool, scope, ticket),
+    ];
+    let automationId = id;
+    if (id === undefined) {
+      const extra = agentArgs ? [`--extra-agent-args=${agentArgs}`] : [];
+      const created = await ask(orca, ['automations', 'create', '--trigger', '*/10 * * * *', ...settings, ...extra]);
+      automationId = created.automation.id;
+    } else {
+      await ask(orca, ['automations', 'edit', id, ...settings, `--extra-agent-args=${agentArgs}`]);
+      for (const copy of copies) await removeAutomation(orca, copy);
+    }
 
-  writeBeat(workspace, now);
-  const record = { workspace, tool, scope, ticket, branch, status, orca: running, automationId };
-  writeWhole(runFile(workspace, 'json'), `${JSON.stringify(record, null, 2)}\n`);
+    writeBeat(workspace, now);
+    const record = { workspace, tool, scope, ticket, branch, status, orca: running, automationId };
+    writeWhole(runFile(workspace, 'json'), `${JSON.stringify(record, null, 2)}\n`);
+  });
 }
 
 const readBeat = (workspace) => fs.readFileSync(runFile(workspace, 'beat'), 'utf8');
@@ -319,17 +349,19 @@ export async function checkRun({
 }
 
 export async function stopRun({ workspace, orca = runOrca }) {
-  // The files go first, so nothing can resume even when the automation cannot be removed.
-  if (!recordedElsewhere(workspace)) {
-    fs.rmSync(runFile(workspace, 'json'), { force: true });
-    fs.rmSync(runFile(workspace, 'beat'), { force: true });
-    const claims = `${path.basename(workspace)}.claim-`;
-    const names = fs.existsSync(runsDir(workspace)) ? fs.readdirSync(runsDir(workspace)) : [];
-    for (const name of names.filter((entry) => entry.startsWith(claims))) {
-      fs.rmSync(path.join(runsDir(workspace), name), { force: true });
+  await withRunLock(workspace, async () => {
+    // The files go first, so nothing can resume even when the automation cannot be removed.
+    if (!recordedElsewhere(workspace)) {
+      fs.rmSync(runFile(workspace, 'json'), { force: true });
+      fs.rmSync(runFile(workspace, 'beat'), { force: true });
+      const claims = `${path.basename(workspace)}.claim-`;
+      const names = fs.existsSync(runsDir(workspace)) ? fs.readdirSync(runsDir(workspace)) : [];
+      for (const name of names.filter((entry) => entry.startsWith(claims))) {
+        fs.rmSync(path.join(runsDir(workspace), name), { force: true });
+      }
     }
-  }
-  for (const id of await ownAutomations(orca, workspace)) await removeAutomation(orca, id);
+    for (const id of await ownAutomations(orca, workspace)) await removeAutomation(orca, id);
+  });
 }
 
 /** The command and options of a command line. Throws on a usage error. */
