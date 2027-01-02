@@ -9,8 +9,9 @@
 // --status the feature has no status.md yet (planning a new ticket). The second
 // form prints the number of History lines, the baseline of a later wait.
 // --beat, for the coordinator's own run only, records a sign of life (run-watch.mjs)
-// after every reading in which Orca listed the pane as live and that does not find
-// needs-user or gone. It is dated when that list was asked for.
+// once when the script starts, and after every reading in which Orca listed the pane
+// as live and that does not find needs-user or gone. The latter is dated when that
+// list was asked for.
 // Exit code: 0 for every outcome, 2 on a usage error.
 
 import fs from 'node:fs';
@@ -26,6 +27,9 @@ const PAUSE_MS = 5_000;
 const LAST_READING_MS = 520_000;
 const LIMIT_MS = 540_000;
 const CALL_MS = 10_000;
+// A sign of life is saved at the end of a reading but dated at its start, so just before the next
+// save the saved one is as old as two readings and the pause between them: 26 + 5 + 26 = 57 seconds.
+const READING_MS = 26_000;
 
 const GATE_RECORD = /^-\s+\S+\s+integrator:\s*gates passed at [0-9a-f]{7,64}:/i;
 const PANE_GONE_CODES = new Set(['terminal_exited', 'terminal_handle_stale']);
@@ -110,7 +114,11 @@ export async function waitForRole({
     if (!rows.length && worktrees.result.truncated) return null;
 
     // Orca's process gets the grace on top of its own wait, so it can report a busy pane.
-    const waitMs = Math.min(ORCA_WAIT_MS, LIMIT_MS - elapsed() - WAIT_GRACE_MS);
+    const waitMs = Math.min(
+      ORCA_WAIT_MS,
+      LIMIT_MS - elapsed() - WAIT_GRACE_MS,
+      listedAt + READING_MS - now() - WAIT_GRACE_MS,
+    );
     if (waitMs < 1000) return null;
     const waited = await call(
       ['terminal', 'wait', '--terminal', terminal, '--for', 'tui-idle', '--timeout-ms', String(waitMs)],
@@ -212,6 +220,9 @@ async function main() {
     return 0;
   }
   const workspace = values.beat ? workspaceRoot() : null;
+  // The coordinator has just started this wait, so its run is active. This covers its turn since
+  // the last wait.
+  if (workspace !== null) recordBeat({ workspace });
   const result = await waitForRole({
     beat: workspace === null ? undefined : (at) => recordBeat({ workspace, now: () => at }),
     terminal,
