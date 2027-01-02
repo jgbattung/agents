@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { LockUnavailableError, runHeavy } from './heavy-run.mjs';
 
 const SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'heavy-run.mjs');
 const STUCK_MS = 30_000;
@@ -79,7 +80,11 @@ test('a second call names the holder, waits until it ended, and both pass on out
   await printed(first, 'stdout', 'first started\n');
   assert.equal(first.stdout, 'first started\n', first.stderr);
 
-  const second = start(t, 'node second.mjs', { cwd: folder({ 'second.mjs': SECOND }), env });
+  // The ID of an earlier holder, as a process that outlived it still has: it gives no right to run.
+  const second = start(t, 'node second.mjs', {
+    cwd: folder({ 'second.mjs': SECOND }),
+    env: { ...env, HEAVY_RUN_HOLDER: 'an-earlier-holder' },
+  });
   await printed(second, 'stderr', 'node hold.mjs');
   const waiting = second.stderr;
   assert.match(waiting, /^heavy-run: /);
@@ -95,6 +100,78 @@ test('a second call names the holder, waits until it ended, and both pass on out
   assert.equal(second.stdout, 'second output\n');
   assert.ok(second.stderr.includes('second warning\n'), second.stderr);
   assert.equal(fs.readFileSync(env.JOB_LOG, 'utf8'), 'first ended\nsecond ran\n');
+});
+
+test('a waiting call says so at least once a minute, for as long as the holder runs', async (t) => {
+  const env = await lockEnv();
+  const first = start(t, 'node hold.mjs', { cwd: folder({ 'hold.mjs': HOLD }), env });
+  await printed(first, 'stdout', 'first started\n');
+  assert.equal(first.stdout, 'first started\n', first.stderr);
+  const endsAt = 10 * 60_000;
+  let clock = 0;
+  const reports = [];
+
+  const { exitCode } = await runHeavy({
+    command: 'node -e "process.exit(5)"',
+    port: Number(env.HEAVY_RUN_PORT),
+    capture: true,
+    log: (line) => reports.push({ at: clock, line }),
+    now: () => clock,
+    sleep: async (ms) => {
+      // Plus the longest that one reading of the holder may take.
+      clock += ms + 5_000;
+      if (clock < endsAt) return;
+      first.child.stdin.end();
+      await first.closed;
+    },
+  });
+
+  assert.equal(exitCode, 5);
+  assert.ok(clock >= endsAt, `ran after ${clock} ms, while the holder was still running`);
+  const times = [0, ...reports.map(({ at }) => at), clock];
+  const longestSilence = Math.max(...times.slice(1).map((at, index) => at - times[index]));
+  assert.ok(longestSilence <= 60_000, `silent for ${longestSilence} ms`);
+  for (const { line } of reports) assert.ok(line.includes('node hold.mjs'), line);
+});
+
+test('fails without running the command when the port is held for 2 minutes by something unidentified', async (t) => {
+  const cwd = folder({ 'mark.mjs': "import fs from 'node:fs';\nfs.writeFileSync('marker', '');\n" });
+  const holder = { heavyRun: 1, id: 'other', folder: 'elsewhere', command: 'job', startedAt: '2027-01-02T00:00:00.000Z' };
+  // A real holder shows up in between, so the 2 minutes start again at 100 seconds.
+  const identified = () => clock >= 90_000 && clock < 100_000;
+  let clock = 0;
+  const server = net.createServer((socket) => {
+    socket.on('error', () => {});
+    socket.end(identified() ? JSON.stringify(holder) : 'not a heavy run');
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => server.close());
+  const { port } = server.address();
+
+  const call = runHeavy({
+    command: 'node mark.mjs',
+    cwd,
+    port,
+    capture: true,
+    log: () => {},
+    now: () => clock,
+    sleep: async (ms) => {
+      clock += ms;
+      // Ends a call that never gives up.
+      if (clock > 10 * 60_000) throw new Error('still waiting after 10 minutes');
+    },
+  });
+
+  await assert.rejects(call, (error) => {
+    assert.ok(error instanceof LockUnavailableError, String(error));
+    assert.ok(error.message.includes(String(port)), error.message);
+    assert.match(error.message, /does not identify itself/);
+    assert.match(error.message, /did not run/);
+    return true;
+  });
+  assert.ok(clock >= 220_000 && clock <= 230_000, `gave up at ${clock} ms`);
+  assert.equal(fs.existsSync(path.join(cwd, 'marker')), false, 'the command ran without the lock');
 });
 
 test('after the holder is killed, the next call runs with no cleanup', async (t) => {
