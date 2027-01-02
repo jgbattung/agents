@@ -32,6 +32,9 @@ const DEAD_BEFORE_RESTART_MS = 5 * 60_000;
 const GIT_MS = 5_000;
 const ORCA_MS = 10_000;
 const PROCESS_MS = 15_000;
+// The forms of a finding's route and status in state-machine Section 8.
+const ROUTE = /^(direct|architect|qa|user|none)$/;
+const STATUS = /^(open|accepted by user|(planned|resolved) \(.+\))$/;
 
 const SCRIPT = fileURLToPath(import.meta.url);
 
@@ -246,16 +249,21 @@ async function featureReason(workspace, recordedStatus) {
 
   // Imported on use: loading it under `node -e` with arguments fails in its own command line guard.
   const { findingBlocks } = await import('../../state-machine/scripts/ledger.mjs');
-  let notes = '';
+  let notes = null;
   try {
     notes = fs.readFileSync(path.join(path.dirname(statusFile), 'notes.md'), 'utf8');
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
   }
-  const waitsForUser = findingBlocks(notes).some((block) => {
+  // Only what is known to be complete counts: a half written finding can be one for the user.
+  const unreadable = 'the notes cannot be read in full';
+  if (notes !== null && !/^## Findings\s*$[\s\S]*?^## /m.test(notes)) return unreadable;
+  const findings = findingBlocks(notes ?? '').map((block) => {
     const field = (name) => block.match(new RegExp(`^-\\s*${name}:[ \\t]*(.*)$`, 'im'))?.[1].trim().toLowerCase();
-    return field('route') === 'user' && field('status') === 'open';
+    return { route: field('route') ?? '', status: field('status') ?? '' };
   });
+  if (!findings.every(({ route, status }) => ROUTE.test(route) && STATUS.test(status))) return unreadable;
+  const waitsForUser = findings.some(({ route, status }) => route === 'user' && status === 'open');
   return waitsForUser ? 'a finding waits for the user' : null;
 }
 
