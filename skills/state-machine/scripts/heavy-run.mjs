@@ -25,6 +25,8 @@ const DEFAULT_PORT = 27491;
 const RETRY_MS = 1_000;
 const READ_MS = 5_000;
 const REPLY_LIMIT = 64 * 1024;
+// Per stream of a captured output.
+const CAPTURE_LIMIT = 1024 * 1024;
 const UNIDENTIFIED_MS = 2 * 60_000;
 // With one more reading, still below a minute between two waiting lines.
 const REPORT_MS = 30_000;
@@ -79,14 +81,24 @@ function readHolder(port) {
   });
 }
 
-function execute(command, { cwd, capture, env, log }) {
+/** Reads the stream to its end; the returned function gives its last `limit` bytes. */
+function keepEnd(stream, limit) {
+  const chunks = [];
+  let length = 0;
+  stream?.on('data', (chunk) => {
+    chunks.push(chunk);
+    length += chunk.length;
+    while (chunks.length && length - chunks[0].length >= limit) length -= chunks.shift().length;
+  });
+  return () => Buffer.concat(chunks).subarray(Math.max(0, length - limit));
+}
+
+function execute(command, { cwd, capture, captureLimit, env, log }) {
   return new Promise((resolve) => {
     const child = spawn(command, { cwd, env, shell: true, stdio: capture ? ['ignore', 'pipe', 'pipe'] : 'inherit' });
-    const stdout = [];
-    const stderr = [];
-    child.stdout?.on('data', (chunk) => stdout.push(chunk));
-    child.stderr?.on('data', (chunk) => stderr.push(chunk));
-    const end = (exitCode) => resolve({ exitCode, output: Buffer.concat([...stdout, ...stderr]).toString('utf8') });
+    const stdout = keepEnd(child.stdout, captureLimit);
+    const stderr = keepEnd(child.stderr, captureLimit);
+    const end = (exitCode) => resolve({ exitCode, output: Buffer.concat([stdout(), stderr()]).toString('utf8') });
     child.on('error', (error) => {
       log(`heavy-run: the command could not be started: ${error.message}`);
       end(1);
@@ -103,7 +115,8 @@ function waitingLine(port, holder) {
 
 /**
  * Runs the command under the lock and resolves to { exitCode, output }. With
- * capture, output is stdout followed by stderr; without it, both pass through.
+ * capture, output is stdout followed by stderr, of each only its last
+ * captureLimit bytes; without it, both pass through.
  * Rejects with LockUnavailableError, without running the command, when what
  * holds the port has not identified itself for 2 minutes.
  */
@@ -112,6 +125,7 @@ export async function runHeavy({
   cwd = process.cwd(),
   port = Number(process.env.HEAVY_RUN_PORT || DEFAULT_PORT),
   capture = false,
+  captureLimit = CAPTURE_LIMIT,
   log = (line) => process.stderr.write(`${line}\n`),
   now = Date.now,
   sleep = delay,
@@ -124,7 +138,7 @@ export async function runHeavy({
     const server = await hold(port, JSON.stringify({ heavyRun: 1, id, folder: cwd, command, startedAt }));
     if (server) {
       try {
-        return await execute(command, { cwd, capture, log, env: { ...process.env, HEAVY_RUN_HOLDER: id } });
+        return await execute(command, { cwd, capture, captureLimit, log, env: { ...process.env, HEAVY_RUN_HOLDER: id } });
       } finally {
         server.close();
       }
@@ -133,7 +147,7 @@ export async function runHeavy({
     const holder = await readHolder(port);
     // A call from inside the holder's command: waiting would be waiting for itself.
     if (holder && holder.id === process.env.HEAVY_RUN_HOLDER) {
-      return execute(command, { cwd, capture, log, env: process.env });
+      return execute(command, { cwd, capture, captureLimit, log, env: process.env });
     }
     if (holder) unidentifiedSince = null;
     else {

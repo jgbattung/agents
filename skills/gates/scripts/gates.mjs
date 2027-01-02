@@ -329,8 +329,8 @@ function runCommand(command, cwd) {
 
 /**
  * Runs every gate and returns { passed, failures, warnings }. The test command
- * runs under the heavy test lock; `lock` hands port, log, now and sleep to
- * runHeavy, for tests.
+ * runs under the heavy test lock; `lock` hands port, log, now, sleep and
+ * captureLimit to runHeavy, for tests.
  */
 export async function runGates({ cwd = process.cwd(), base, test, lint, protectedPaths = [], lock = {} }) {
   const failures = [];
