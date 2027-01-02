@@ -61,13 +61,14 @@ function parseHolder(text) {
 /** Who holds the port, or null when it does not identify itself. */
 function readHolder(port) {
   return new Promise((resolve) => {
-    let text = '';
+    const chunks = [];
+    let length = 0;
     const socket = net.connect(port, HOST);
     const timer = setTimeout(() => socket.destroy(), READ_MS);
-    socket.setEncoding('utf8');
     socket.on('data', (chunk) => {
-      text += chunk;
-      if (text.length > REPLY_LIMIT) {
+      chunks.push(chunk);
+      length += chunk.length;
+      if (length > REPLY_LIMIT) {
         // Resolved first, so that no part of a longer reply identifies a holder.
         resolve(null);
         socket.destroy();
@@ -76,7 +77,7 @@ function readHolder(port) {
     socket.on('error', () => {});
     socket.on('close', () => {
       clearTimeout(timer);
-      resolve(parseHolder(text));
+      resolve(parseHolder(Buffer.concat(chunks).toString('utf8')));
     });
   });
 }
