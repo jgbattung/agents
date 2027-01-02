@@ -119,8 +119,8 @@ Git records what changed. These files record only what git cannot: what was appr
 
 | Skill | Description |
 |---|---|
-| `state-machine` | The `.gsd/` layout, the status and notes files, finding routes, and the stop protocol. Loaded by every role. |
-| `gates` | The mechanical checks as a script: test and lint commands, skip markers and debug leftovers on added lines, AI attribution in commits, protected files, branch freshness. Console output is allowed in command-line scripts (a `#!` first line, or run directly by a root `package.json` script). The Builder, the coordinator and the Integrator run it. With Auto-merge on the test command is skipped. Compares the branch with the freshly fetched base when there is an `origin`. |
+| `state-machine` | The `.gsd/` layout, the status and notes files, finding routes, and the stop protocol. Its `scripts/heavy-run.mjs` runs one heavy test job at a time on a machine: browser tests, local cloud or database suites, and the full test command wait for each other across worktrees and projects. Loaded by every role. |
+| `gates` | The mechanical checks as a script: test and lint commands, skip markers and debug leftovers on added lines, AI attribution in commits, protected files, branch freshness. Console output is allowed in command-line scripts (a `#!` first line, or run directly by a root `package.json` script). The Builder, the coordinator and the Integrator run it. The test command runs under the `heavy-run.mjs` lock of `state-machine`. With Auto-merge on the test command is skipped. Compares the branch with the freshly fetched base when there is an `origin`. |
 | `testing-standards` | What earns a test, what never does, how strong a test must be, how tests are pruned and judged, and which tests run locally and which are left to CI. |
 | `review` | The code quality review the Reviewer applies. Also usable on demand. |
 | `git-standards` | Commit message format and the no-AI-attribution rule. |

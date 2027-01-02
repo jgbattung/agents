@@ -53,7 +53,7 @@ Work through every unticked task, in plan order, across all remaining phases, un
 For each task:
 
 1. **Implement.** Read the relevant existing files to match their patterns, then carry out the `<action>`.
-2. **Verify.** Run the command or step in the `<verify>` tag.
+2. **Verify.** Run the command or step in the `<verify>` tag. A heavy test run, as Section 10 of the `state-machine` skill defines it, goes through its `heavy-run.mjs`, with Auto-merge on or off, also when `<verify>` does not say so, and so does the proof of a direct finding.
    With Auto-merge on (`## Workflow options` in `.gsd/project-context.md`, as the `state-machine` skill defines it):
    - Run only the tests related to your change, as Section 8 of the `testing-standards` skill defines them. Load that skill when the option is on.
    - When a `<verify>` (usually of an older plan), or the proof of a direct finding, asks for the full test command, a whole end-to-end suite (also when it names every spec file of it) or an upgrade check, or names a test the runner cannot select or a file that Section 8 leaves out, do not run it. Run the related tests instead. When the runner cannot select tests, or Section 8 leaves no related test (for example the only one is an upgrade check or a whole end-to-end suite), run the implementation check that `<verify>` names, or a type check, a build or an observable result when it names none. When Section 8 leaves out only some of the related tests because their file cannot be split, run the remaining related tests and that implementation check. What ran counts as this part of `<verify>` or proof: when it passes, commit and tick as usual.

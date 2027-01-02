@@ -60,7 +60,7 @@ With Auto-merge on, that means without `--test`. Every `## History` line written
 
 The gate record for a commit is the latest such line that names it. Everything later that says where the full suite ran reads it, in the same run or a fresh one, and never infers it from a missing statement, the current `test` entry, the current option, or `pr.md`. Failed gates write no gate record.
 
-- **Failed:** the findings are already in `notes.md`. Set `stage: review`, `stop: none`, append your `## History` line, and end your run listing the failed checks. Do not draft the PR.
+- **Failed:** the findings are already in `notes.md`. Set `stage: review`, `stop: none`, append your `## History` line, and end your run listing the failed checks. Do not draft the PR. The one exception: when `test-lock` is the only failed check, leave `stage: ship`, set `stop: none`, append the `## History` line saying that the tests did not run because the lock could not be taken, write no gate record, and end without a draft; once the user answered the finding, the next Run 1 runs the gates again.
 - **Passed:** keep the list of warnings for the PR description.
 
 ### 3. Draft the PR

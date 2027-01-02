@@ -171,7 +171,7 @@ Every problem one role raises for another is a finding in `notes.md`:
 
 Whoever raises a finding sets its `route`. A finding with `source: coordinator` takes its route from the coordinator's merge problem table instead of these rules. For every other finding, apply these rules in order and take the first that matches:
 
-1. **`user`** - AI attribution in the branch's commit history (no role rewrites history), or a finding that repeats an earlier one which was already resolved or answered.
+1. **`user`** - AI attribution in the branch's commit history (no role rewrites history), or a finding that repeats an earlier one which was already resolved or answered, or a `test-lock` finding of the gates (the tests could not start and no role can fix that).
 2. **`qa`** - the finding concerns test code only: a `[Test Quality]` finding, a skip this branch introduced, or a protected behavior with no test.
 3. **`direct`** - all three of these hold:
    - it names the exact location or locations to change (a lint failure names them in its output);
@@ -222,3 +222,21 @@ To resume, a fresh instance of your role is started with a `Resume` instruction 
 An answer that leaves the choice to you ("you decide", "whatever you think is best", "you handle it") is the user's choice of your **Recommended** option. Act on it as you would on that option's number. Do not stop again to ask the same question.
 
 Do not ask for confirmation of work that was already approved. Approved work proceeds without a stop.
+
+## 10. Heavy Test Runs
+
+Only one heavy test job runs on a machine at a time.
+
+- **Heavy:** a run that includes browser tests, a run that starts or uses a local cloud or database, and the full test command of `## Commands`, whatever its size. **Not heavy:** small unit test runs, lint, type checks, builds, and the app or capture script of QA's Verify, which is not a test run.
+- This applies with Auto-merge on or off, to every role that runs such tests. It changes how a test runs, never which tests run: a `<verify>` that names a heavy test without the script is run through the script, and that is no deviation.
+- The call takes the command as one argument, quoted for the shell:
+
+```bash
+node "${CLAUDE_SKILL_DIR}/scripts/heavy-run.mjs" -- "<command line>"
+```
+
+If `${CLAUDE_SKILL_DIR}` is not substituted in your environment, the script is at `scripts/heavy-run.mjs` inside this skill's folder.
+
+- Waiting for another heavy job is normal and counts against the time limit of the shell call: run it in the background when it may take longer than the limit. Never run the command without the script to avoid waiting.
+- Exit 75 with the message that the command did not run: no test ran, so it is no test result. Run it once more. When that repeats, treat it as a verification that cannot run, under your role's own definition (the Builder: a `blocker` stop; QA: a Category C failure).
+- The gates take the lock for `--test` by themselves. Never wrap the gates script in this one: the lock would then also cover lint.

@@ -36,7 +36,7 @@ Take the first item that matches:
 
 ## Which Tests to Run
 
-Read the Auto-merge option (`## Workflow options`, as the `state-machine` skill defines it) at the start of the run and follow Section 8 of the `testing-standards` skill.
+Read the Auto-merge option (`## Workflow options`, as the `state-machine` skill defines it) at the start of the run and follow Section 8 of the `testing-standards` skill. Every heavy test run in every mode, Test-First Mode included, goes through the `heavy-run.mjs` of `state-machine` Section 10, whatever the option says; this does not change which tests run.
 
 - **Off:** every suite run uses the full test command.
 - **On:** "the suite", "the full suite", "the existing suite" and "the test command", here and in the `testing-standards` skill, mean the **related tests** of its Section 8. Section 8 itself is excluded from that reading: there "the full test command" and "the full suite" are meant literally. Work the set out again before each suite run, because the run itself adds tests.
