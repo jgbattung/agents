@@ -32,7 +32,7 @@ const notesText = (...findings) => `# Notes: demo\n\n## Findings\n\n${findings.j
 /**
  * An Orca with its automations and agents in memory (answers recorded on Orca 1.4.315).
  * Set `app` to restart it, `faults[command]` to an envelope or an Error to make a command fail,
- * and `onAgents` to do something while a check reads the agent list.
+ * `onAgents` to do something while a check reads the agent list, and `onCreate` before an automation is created.
  */
 function fakeOrca(workspace) {
   const orcaPath = workspace.replaceAll('\\', '/');
@@ -44,6 +44,7 @@ function fakeOrca(workspace) {
     truncated: false,
     faults: {},
     onAgents: () => {},
+    onCreate: () => {},
     workspaceId: `repo::${orcaPath}`,
     call,
   };
@@ -83,6 +84,7 @@ function fakeOrca(workspace) {
     }
     if (command === 'automations list') return ok({ automations: structuredClone(fake.automations) });
     if (command === 'automations create') {
+      await fake.onCreate();
       const workspaceId = option(args, 'workspace') === `path:${workspace}` ? fake.workspaceId : 'unknown workspace';
       const automation = { id: `automation-${nextId++}`, workspaceId, extraAgentArgs: '' };
       fake.automations.push(automation);
@@ -170,7 +172,16 @@ test('nothing that is not a reason against it keeps a cut-off run from being res
     'no notes file yet': { change: ({ workspace }) => fs.rmSync(path.join(workspace, '.gsd/demo/notes.md')) },
     'findings that do not wait for the user': {
       change: ({ write }) =>
-        write('.gsd/demo/notes.md', notesText(finding('user', 'accepted by user'), finding('architect', 'open'))),
+        write(
+          '.gsd/demo/notes.md',
+          notesText(
+            finding('user', 'accepted by user'),
+            finding('architect', 'open'),
+            finding('qa', 'planned (1.2)'),
+            finding('direct', 'resolved (answered, no change)'),
+            finding('none', 'open'),
+          ),
+        ),
     },
     'the row of an agent that died in the restart': {
       change: ({ orca }) => (orca.agents = [{ state: 'working', agentWait: null }]),
@@ -292,6 +303,31 @@ test('a record without a valid Orca identity is not resumed, and uses nothing up
 
     assert.equal((await env.check()).resume, false, name);
     assert.deepEqual(env.runFiles(), before, name);
+  }
+});
+
+test('notes whose findings cannot be read in full mean no resume, until they are complete', async (t) => {
+  const withoutLine = (name) => finding('user', 'open').replace(new RegExp(`^- ${name}:.*\\n`, 'm'), '');
+  const notes = {
+    'a finding for the user without a status': notesText(withoutLine('status')),
+    'a finding for the user with a cut status': notesText(finding('user', 'op')),
+    'a resolved finding with a cut status': notesText(finding('user', 'resolved (abc')),
+    'a finding without a route': notesText(withoutLine('route')),
+    'a finding with a cut route': notesText(finding('us', 'open')),
+    'an incomplete finding before a complete one': notesText(withoutLine('status'), finding('qa', 'open')),
+    'a file that ends before its findings': '# Notes: demo\n\n## Decisions\n- text\n',
+    'a file that ends within its findings': `# Notes: demo\n\n## Findings\n\n${finding('architect', 'open')}`,
+  };
+  for (const [name, text] of Object.entries(notes)) {
+    const env = await cutOffRun(t);
+    env.write('.gsd/demo/notes.md', text);
+    const before = env.runFiles();
+
+    assert.equal((await env.check()).resume, false, name);
+    assert.deepEqual(env.runFiles(), before, name);
+
+    env.write('.gsd/demo/notes.md', notesText(finding('user', 'resolved (abc1234)')));
+    assert.equal((await env.check()).resume, true, `${name}, then completed`);
   }
 });
 
@@ -449,6 +485,46 @@ test('starting again updates the scope of the one automation and the record, and
   await env.start(TICKET_RUN);
   assert.equal(own().length, 1);
   assert.deepEqual(env.orca.automations.filter(({ id }) => id.startsWith('other-')), others);
+});
+
+/** Runs `second` while a first start, for one ticket, is held just before it creates its automation. */
+async function duringFirstCreate(env, second) {
+  let release;
+  const released = new Promise((resolve) => (release = resolve));
+  let held = false;
+  env.orca.onCreate = () => {
+    if (held) return undefined;
+    held = true;
+    return released;
+  };
+  const first = env.start(TICKET_RUN);
+  await until(() => held, 'the first start creates no automation');
+  const overlapping = second();
+  // Turns enough for a second one that does not wait for the first to finish.
+  for (let turn = 0; turn < 100; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+  release();
+  await Promise.all([first, overlapping]);
+}
+
+test('two starts that overlap leave one automation, with the scope and ID of the record', async (t) => {
+  const env = workspaceWithFeature(t);
+
+  await duringFirstCreate(env, () => env.start(LOOP_RUN));
+
+  const record = JSON.parse(fs.readFileSync(env.recordFile, 'utf8'));
+  assert.equal(record.scope, 'loop');
+  assert.deepEqual(env.orca.automations.map(({ id, prompt }) => [id, prompt]), [
+    [record.automationId, '/coordinator loop'],
+  ]);
+});
+
+test('a stop that overlaps a start leaves no automation and no record', async (t) => {
+  const env = workspaceWithFeature(t);
+
+  await duringFirstCreate(env, () => env.stop());
+
+  assert.deepEqual(env.orca.automations, []);
+  assert.equal(fs.existsSync(env.recordFile), false);
 });
 
 test('the check of the automation finds the run of its workspace from another folder', async (t) => {
