@@ -68,16 +68,15 @@ function readHolder(port) {
     socket.on('data', (chunk) => {
       chunks.push(chunk);
       length += chunk.length;
-      if (length > REPLY_LIMIT) {
-        // Resolved first, so that no part of a longer reply identifies a holder.
-        resolve(null);
-        socket.destroy();
-      }
+      if (length > REPLY_LIMIT) socket.destroy();
     });
+    // Only a reply that its sender ended identifies a holder: a reading cut off by
+    // the timer, the limit or an error closes without this event.
+    socket.on('end', () => resolve(parseHolder(Buffer.concat(chunks).toString('utf8'))));
     socket.on('error', () => {});
     socket.on('close', () => {
       clearTimeout(timer);
-      resolve(parseHolder(Buffer.concat(chunks).toString('utf8')));
+      resolve(null);
     });
   });
 }
