@@ -16,6 +16,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { LockUnavailableError, runHeavy } from '../../state-machine/scripts/heavy-run.mjs';
 
 const OUTPUT_TAIL_LINES = 40;
 
@@ -319,27 +320,44 @@ export function parseAddedLines(diff) {
   return added;
 }
 
+const outputTail = (output) => output.trimEnd().split('\n').slice(-OUTPUT_TAIL_LINES).join('\n');
+
 function runCommand(command, cwd) {
   const result = spawnSync(command, { cwd, shell: true, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-  const output = `${result.stdout || ''}${result.stderr || ''}`.trimEnd();
-  return { ok: result.status === 0, tail: output.split('\n').slice(-OUTPUT_TAIL_LINES).join('\n') };
+  return { ok: result.status === 0, tail: outputTail(`${result.stdout || ''}${result.stderr || ''}`) };
 }
 
-/** Runs every gate and returns { passed, failures, warnings }. */
-export function runGates({ cwd = process.cwd(), base, test, lint, protectedPaths = [] }) {
+/**
+ * Runs every gate and returns { passed, failures, warnings }. The test command
+ * runs under the heavy test lock; `lock` hands port, log, now and sleep to
+ * runHeavy, for tests.
+ */
+export async function runGates({ cwd = process.cwd(), base, test, lint, protectedPaths = [], lock = {} }) {
   const failures = [];
   const warnings = [];
 
   if (test && test !== 'none') {
-    const result = runCommand(test, cwd);
-    if (!result.ok) {
+    try {
+      const { exitCode, output } = await runHeavy({ ...lock, command: test, cwd, capture: true });
+      if (exitCode !== 0) {
+        failures.push({
+          check: 'test',
+          title: 'Test command failed',
+          severity: 'blocker',
+          route: 'architect',
+          where: 'n/a',
+          detail: `\`${test}\` exited non-zero. Last output:\n${outputTail(output)}`,
+        });
+      }
+    } catch (error) {
+      if (!(error instanceof LockUnavailableError)) throw error;
       failures.push({
-        check: 'test',
-        title: 'Test command failed',
+        check: 'test-lock',
+        title: 'Test command did not run: the heavy test lock could not be taken',
         severity: 'blocker',
-        route: 'architect',
+        route: 'user',
         where: 'n/a',
-        detail: `\`${test}\` exited non-zero. Last output:\n${result.tail}`,
+        detail: `${error.message} This is no test result. Free the port, then answer "Try again".`,
       });
     }
   }
@@ -458,7 +476,7 @@ function formatFinding(number, failure) {
  *   accepted by user             -> honored: nothing is written
  *   open or planned              -> already recorded: nothing is written
  *   resolved (fixed or answered) -> escalated: written once with route user
- * test and lint failures only match open or planned findings.
+ * test, test-lock and lint failures only match open or planned findings.
  * Returns { written, honored }: the finding numbers written, and the honored
  * failures as { failure, number, title }.
  */
@@ -538,7 +556,7 @@ export function appendFindings(notesPath, failures) {
   return { written, honored };
 }
 
-function main() {
+async function main() {
   let values;
   try {
     ({ values } = parseArgs({
@@ -566,7 +584,7 @@ function main() {
     return 2;
   }
 
-  const gateResult = runGates({
+  const gateResult = await runGates({
     cwd,
     base,
     test: values.test,
@@ -603,5 +621,5 @@ function main() {
 // Compare real paths: when the script is reached through a symlink (an installed
 // skill folder), argv[1] is the link while import.meta.url is the target.
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))) {
-  process.exitCode = main();
+  process.exitCode = await main();
 }
