@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import fs from 'node:fs';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { appendFindings, runGates } from './gates.mjs';
 
 const SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'gates.mjs');
 
@@ -28,6 +31,8 @@ const GIT_ENV = {
   GIT_COMMITTER_EMAIL: 'test@example.com',
   GIT_CONFIG_GLOBAL: EMPTY_CONFIG,
   GIT_CONFIG_SYSTEM: EMPTY_CONFIG,
+  // Any free port: these runs never wait for a real heavy job on this machine.
+  HEAVY_RUN_PORT: '0',
 };
 
 function git(cwd, ...args) {
@@ -1152,4 +1157,81 @@ test('--notes never honors a failing test command, even with an accepted test fi
   assert.deepEqual(checks(result), ['test']);
   assert.deepEqual(result.findings, [2]);
   assert.equal(result.failures[0].route, 'architect');
+});
+
+// A server on a free port of 127.0.0.1 that answers every connection with `answer`.
+async function listener(answer) {
+  const server = net.createServer((socket) => {
+    socket.on('error', () => {});
+    socket.end(answer);
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  return { server, port: server.address().port };
+}
+
+test('runs the test command while holding the heavy test lock', async () => {
+  const cwd = repo();
+  const { server, port } = await listener('');
+  server.close();
+  await once(server, 'close');
+  // Exits 0 only when the lock's port is taken while the test command runs.
+  write(
+    cwd,
+    'probe.mjs',
+    `import net from 'node:net';
+const server = net.createServer();
+server.on('error', (error) => process.exit(error.code === 'EADDRINUSE' ? 0 : 4));
+server.listen(${port}, '127.0.0.1', () => {
+  process.stdout.write('the lock is free');
+  process.exit(3);
+});
+`,
+  );
+
+  const result = spawnSync(process.execPath, [SCRIPT, '--base', 'main', '--json', '--test', 'node probe.mjs'], {
+    cwd,
+    env: { ...GIT_ENV, HEAVY_RUN_PORT: String(port) },
+    encoding: 'utf8',
+  });
+
+  assert.deepEqual(JSON.parse(result.stdout).failures, []);
+  assert.equal(result.status, 0);
+});
+
+test('without the heavy test lock, runs no test and asks the user again after every earlier answer', async (t) => {
+  const cwd = repo();
+  write(cwd, 'mark.mjs', "import fs from 'node:fs';\nfs.writeFileSync('marker', '');\n");
+  const { server, port } = await listener('not a heavy run');
+  t.after(() => server.close());
+  let clock = 0;
+  const lock = {
+    port,
+    log: () => {},
+    now: () => clock,
+    sleep: async (ms) => {
+      clock += ms;
+    },
+  };
+
+  const { passed, failures } = await runGates({ cwd, base: 'main', test: 'node mark.mjs', lock });
+
+  assert.equal(fs.existsSync(path.join(cwd, 'marker')), false, 'the test command ran without the lock');
+  assert.equal(passed, false);
+  assert.deepEqual(failures.map(({ check, route }) => ({ check, route })), [{ check: 'test-lock', route: 'user' }]);
+
+  for (const answer of ['resolved (answered, no change)', 'accepted by user']) {
+    const notes = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'gates-notes-')), 'notes.md');
+    assert.deepEqual(appendFindings(notes, failures), { written: [1], honored: [] });
+    const first = fs.readFileSync(notes, 'utf8');
+    assert.match(first, /^- status: open$/m);
+    fs.writeFileSync(notes, first.replace('- status: open', `- status: ${answer}`));
+
+    assert.deepEqual(appendFindings(notes, failures), { written: [2], honored: [] }, answer);
+    const text = fs.readFileSync(notes, 'utf8');
+    const repeat = text.slice(text.indexOf('### F2 - '));
+    assert.match(repeat, /^- proof: gate check test-lock$/m);
+    assert.match(repeat, /^- route: user$/m);
+    assert.match(repeat, /^- status: open$/m);
+  }
 });
