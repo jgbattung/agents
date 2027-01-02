@@ -1,21 +1,10 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-
-// Until the script exists, its functions answer nothing, so each test fails on its own assertion.
-const {
-  beat = () => undefined,
-  checkRun = async () => ({}),
-  parseCommand = () => ({}),
-  runWithBeats = async () => undefined,
-  startRun = async () => undefined,
-  stopRun = async () => undefined,
-} = await import('./run-watch.mjs').catch((error) => {
-  if (error.code !== 'ERR_MODULE_NOT_FOUND') throw error;
-  return {};
-});
+import { beat, checkRun, parseCommand, runWithBeats, startRun, stopRun } from './run-watch.mjs';
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -395,7 +384,8 @@ test('starting again updates the scope of the one automation and the record, and
     ]);
     const [{ id, precheck, workspaceId }] = own();
     assert.equal(workspaceId, env.orca.workspaceId);
-    assert.match(precheck, /^"[^"]+" "[^"]+run-watch\.mjs" check$/);
+    const [, checked] = precheck.match(/^"[^"]+" "[^"]+run-watch\.mjs" check --workspace "([^"]+)"$/) ?? [];
+    assert.equal(checked, env.workspace, precheck);
     ids.add(id);
     const record = JSON.parse(fs.readFileSync(env.recordFile, 'utf8'));
     assert.deepEqual(
@@ -410,6 +400,18 @@ test('starting again updates the scope of the one automation and the record, and
   await env.start(TICKET_RUN);
   assert.equal(own().length, 1);
   assert.deepEqual(env.orca.automations.filter(({ id }) => id.startsWith('other-')), others);
+});
+
+test('the check of the automation finds the run of its workspace from another folder', async (t) => {
+  const env = workspaceWithFeature(t);
+  // Without a feature the check answers from the record alone, before it asks Orca anything.
+  await env.start({ tool: 'claude', scope: 'loop' });
+  const [{ precheck }] = env.orca.automations;
+
+  // Orca runs it through the system shell, in the primary checkout of the repository.
+  const { status, stdout } = spawnSync(precheck, { shell: true, cwd: os.tmpdir(), encoding: 'utf8' });
+
+  assert.deepEqual([status, stdout], [1, 'do not resume: the record names no feature yet\n']);
 });
 
 test('a start that fails leaves no record, also not the earlier one', async (t) => {
