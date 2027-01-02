@@ -37,7 +37,7 @@ const PROCESS_MS = 15_000;
 const LOCK_MS = 60_000;
 // The forms of a finding's route and status in state-machine Section 8.
 const ROUTE = /^(direct|architect|qa|user|none)$/;
-const STATUS = /^(open|accepted by user|(planned|resolved) \(.+\))$/;
+const STATUS = /^(open|accepted by user|(planned|carried|resolved) \(.+\))$/;
 
 const SCRIPT = fileURLToPath(import.meta.url);
 
