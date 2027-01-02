@@ -24,6 +24,7 @@ const HOST = '127.0.0.1';
 const DEFAULT_PORT = 27491;
 const RETRY_MS = 1_000;
 const READ_MS = 5_000;
+const REPLY_LIMIT = 64 * 1024;
 const UNIDENTIFIED_MS = 2 * 60_000;
 // With one more reading, still below a minute between two waiting lines.
 const REPORT_MS = 30_000;
@@ -64,6 +65,11 @@ function readHolder(port) {
     socket.setEncoding('utf8');
     socket.on('data', (chunk) => {
       text += chunk;
+      if (text.length > REPLY_LIMIT) {
+        // Resolved first, so that no part of a longer reply identifies a holder.
+        resolve(null);
+        socket.destroy();
+      }
     });
     socket.on('error', () => {});
     socket.on('close', () => {
