@@ -51,8 +51,8 @@ function hold(port, answer) {
 function parseHolder(text) {
   try {
     const holder = JSON.parse(text);
-    const strings = ['id', 'folder', 'command', 'startedAt'].every((field) => typeof holder[field] === 'string');
-    return holder.heavyRun === 1 && strings ? holder : null;
+    const strings = ['id', 'folder', 'startedAt'].every((field) => typeof holder[field] === 'string');
+    return holder.heavyRun === 1 && Number.isInteger(holder.pid) && strings ? holder : null;
   } catch {
     return null;
   }
@@ -109,8 +109,7 @@ function execute(command, { cwd, capture, captureLimit, env, log }) {
 
 function waitingLine(port, holder) {
   if (!holder) return `heavy-run: waiting, ${HOST}:${port} is held by something that does not identify itself`;
-  const command = holder.command.replace(/\s*[\r\n]+\s*/g, ' ');
-  return `heavy-run: waiting for the run in ${holder.folder}, started ${holder.startedAt}: ${command}`;
+  return `heavy-run: waiting for process ${holder.pid} in ${holder.folder}, started ${holder.startedAt}`;
 }
 
 /**
@@ -135,7 +134,7 @@ export async function runHeavy({
   let reportedAt = null;
   for (;;) {
     const startedAt = new Date(now()).toISOString();
-    const server = await hold(port, JSON.stringify({ heavyRun: 1, id, folder: cwd, command, startedAt }));
+    const server = await hold(port, JSON.stringify({ heavyRun: 1, id, pid: process.pid, folder: cwd, startedAt }));
     if (server) {
       try {
         return await execute(command, { cwd, capture, captureLimit, log, env: { ...process.env, HEAVY_RUN_HOLDER: id } });
