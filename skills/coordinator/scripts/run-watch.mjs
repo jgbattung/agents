@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 // Records a coordinator run, so that one cut off by an Orca restart is resumed.
-// Run from inside the workspace.
+// Run from inside the workspace, or give check the workspace.
 //
 //   node run-watch.mjs start --tool claude|codex --scope ticket|loop
 //        [--ticket <ID>] [--branch <b> --status <path>] [--agent-args="<args>"]
 //   node run-watch.mjs beat
 //   node run-watch.mjs beat -- <command> [args]
-//   node run-watch.mjs check
+//   node run-watch.mjs check [--workspace <path>]
 //   node run-watch.mjs stop
 //
 // start records the run as it now stands and creates or updates the workspace's
@@ -14,7 +14,9 @@
 // --agent-args with the `=`: its value starts with a dash. beat records a sign of
 // life; with a command it does so around it and every 30 seconds while it runs,
 // and passes its output and exit code through. check prints `resume` (exit 0) or
-// `do not resume: <reason>` (exit 1). stop ends the run and removes the automation.
+// `do not resume: <reason>` (exit 1). The automation passes it --workspace, because
+// Orca runs its precheck in the repository's primary checkout. stop ends the run and
+// removes the automation.
 // Exit code: 1 when start or stop fails, 2 on a usage error.
 
 import { spawn, spawnSync } from 'node:child_process';
@@ -209,7 +211,7 @@ export async function startRun({
     '--fresh-session',
     '--provider', tool,
     '--enabled',
-    '--precheck', `"${process.execPath}" "${SCRIPT}" check`,
+    '--precheck', `"${process.execPath}" "${SCRIPT}" check --workspace "${workspace}"`,
     '--prompt', prompt(tool, scope, ticket),
   ];
   let automationId = id;
@@ -322,7 +324,11 @@ export function parseCommand(argv) {
     if (run === undefined) throw new Error('beat -- needs a command.');
     return { command, run, args };
   }
-  if (['beat', 'check', 'stop'].includes(command)) {
+  if (command === 'check') {
+    const { values } = parseArgs({ args: rest, options: { workspace: { type: 'string' } } });
+    return { command, ...values };
+  }
+  if (['beat', 'stop'].includes(command)) {
     if (rest.length) throw new Error(`${command} takes no arguments.`);
     return { command };
   }
@@ -357,7 +363,7 @@ async function main() {
     return 2;
   }
   const { command, run, args, ...options } = parsed;
-  const workspace = workspaceRoot();
+  const workspace = options.workspace === undefined ? workspaceRoot() : path.resolve(options.workspace);
 
   if (command === 'check') {
     const { resume, reason } = await checkRun({ workspace });
